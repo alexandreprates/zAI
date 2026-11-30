@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+
 from zai_agent.client import Client
 from zai_agent.compat import check
 from zai_agent.policies import human_policy, zombie_policy
