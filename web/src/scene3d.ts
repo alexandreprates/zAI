@@ -591,6 +591,10 @@ export class Scene3D {
     }
     this.food.count = n;
     this.food.instanceMatrix.needsUpdate = true;
+    // three computes an InstancedMesh's bounding sphere once (at the first frustum test) and
+    // culls the whole mesh with it, so it must follow the packages or they all vanish
+    // whenever the stale sphere leaves the view.
+    this.food.computeBoundingSphere();
   }
 
   private addRing(kind: number, x: number, y: number, radius: number, now: number): void {
