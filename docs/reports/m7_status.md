@@ -28,9 +28,9 @@ Done in M7.5 (2026-11-30, GPU server, idle after a reboot):
   client's batch-1 inference is ~80% of the time, so an idle CPU does not change the picture
   (`grpc_throughput.md`). `zai_agent.play` / `arena.showcase` now default to one torch thread
   (+23%).
-- Criterion 5: `make showcase` next to the `league-s0small-short4` run (trainer and arena on
-  the same host) followed the league's snapshots, restarting its match on h0001 / z0001 and
-  again on h0002 / z0002 as they appeared.
+- Criterion 5: `make showcase` next to `league-s0small-short4` switched matches on every new
+  snapshot (starter -> h0001/z0001 at 11:26, h0002/z0002 at 11:46, z0003 at 12:05, z0004 at
+  12:21), stopping the old match through the HTTP API each time.
 
 Still open for M7.5 (acceptance, 4.9.8):
 - Criterion 6: browser check of first person (live, replay with seek, only `seen_*` with x-ray

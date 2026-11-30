@@ -53,5 +53,5 @@ zombie:
   lr: 0.0001  # as the D3 probe (+6.8 pts in 10 M against a frozen human)
   lr_floor: 0.5
   ent_start: 0.005
-  ent_end: 0.003  # short4: zombie entropy 1.6 -> 0.93 over the second half
+  ent_end: 0.003  # short4: zombie entropy fell steadily 1.84 -> 0.93
   hidden: 128

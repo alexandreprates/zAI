@@ -36,13 +36,14 @@ Starvation stays at 1-4% in learner-vs-learner pairs. The z0003 peak is ~1.6 Wil
 above z0004 and was not kept: the curve against the learned humans rises to 30 M and falls back,
 while the score against the human starter drops from 0.57 to 0.44 and stays there.
 
-## Training dynamics (per 4 M steps)
+## Training dynamics (per 4 M steps; zombie entropy corrected on 2026-11-30, an earlier version
+mixed the human's and the zombie's entropy)
 
 - `league/frozen_human`: 0, 0, 0.37, then 1.0 to the end. `s_z` was 0.25-0.33 after 10 M, below the
   release threshold 0.35, so the freeze never released; the human snapshots h0001 / h0002 are the
   same policy up to ~2 M steps of updates, and group A was a fixed target for ~28 M steps.
-- Zombie entropy: 1.36, 1.32, 1.39, 1.64, 1.55, 1.44, 1.34, 1.25, 1.12, 1.00, 0.93 (falling from
-  ~16 M while the catch rate against the frozen human did not rise).
+- Zombie entropy: 1.84, 1.77, 1.71, 1.64, 1.55, 1.44, 1.34, 1.25, 1.12, 1.00, 0.93 (falling steadily
+  over the whole run while the catch rate against the frozen human did not rise).
 - Zombie learner's opponents (`pool.json`, games / zombie score): human-scripted 0 (change 1 works),
   human-starter 10302 / 0.47, human-m4 1607 / 0.88, h0001 6771 / 0.31, h0002 3217 / 0.31.
 - Tactics (group A): quiet dispersion ~33-34 m throughout (no clumping, H2 stays rejected), time to
@@ -57,8 +58,7 @@ while the score against the human starter drops from 0.57 to 0.44 and stays ther
   league zombie gained +2.1 in 40 M. Differences between the two: the probe uses lr 1e-4 and
   100% of its envs against the target; the league zombie uses lr 3e-4 (floor 1.5e-4) with 16
   minibatches and spends its C episodes on the human starter (score 0.47, the largest PFSP
-  weight among the non-snapshot entries), and its entropy fell from 1.6 to 0.93 over the second
-  half while its target score peaked at 30 M and fell back. The rise-then-fall with collapsing
+  weight among the non-snapshot entries), and its entropy fell steadily from 1.84 to 0.93 while its target score peaked at 30 M and fell back. The rise-then-fall with collapsing
   entropy points at the update being too aggressive for the noisy catch signal (H5 in the other
   direction: not too small, too large after change 3), rather than at the opponent mix.
 - The guard with `guard_mode: freeze` and release 0.35 can stall the human for the whole run when
@@ -66,7 +66,7 @@ while the score against the human starter drops from 0.57 to 0.44 and stays ther
 - Per count, the zombies catch ~0.1 / ~0.25 / ~0.4 at 3 / 6 / 9 against h0002 for every snapshot,
   consistent with the speed-bound ceiling found by D4 (H4).
 
-## Proposal (not approved): `league-s0small-short5`
+## Proposal: `league-s0small-short5` (approved and run on 2026-11-30)
 
 Config `configs/train/league_s0small_short5_gpu.yaml` = short4 with:
 
@@ -81,12 +81,11 @@ Unchanged: change 1 (no scripted human for the zombie learner), shaping, counts 
 PFSP. Go criteria as for short4. Command (GPU server, with `make arena-gpu ARGS="--run-id
 league-s0small-short5"` and optionally `make showcase` next to it):
 
-    make train-league-gpu ARGS="--config /app/configs/train/league_s0small_gpu.yaml \
-      --config /app/configs/train/league_s0small_short5_gpu.yaml \
+    make train-league-gpu ARGS="--config /app/configs/train/league_s0small_short5_gpu.yaml \
       --run-id league-s0small-short5 --total-steps 40000000"
 
-(short4 ran with `league_s0small_gpu.yaml` then `league_s0small_short4_gpu.yaml`; short5's file is a
-full copy of short4's, so the base plus short5 is enough.)
+(The make target already passes `league_s0small_gpu.yaml` first.) Launched on 2026-11-30 at 12:26 after
+the user's approval; results in `league_s0small_short5.md`.
 
 Alternative if short5 is also flat: the H4 path of 4.8.9 (counts 6/9/12 on `s0_small`, or a balance
 decision on zombie speed, per D4), both user decisions.
