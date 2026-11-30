@@ -1,0 +1,57 @@
+# Fifth short GPU league (proposed 2026-11-30, not approved; docs/ARCHITECTURE.md section 4.8.9,
+# results of short4 in docs/reports/league_s0small_short4.md): league_s0small_short4_gpu.yaml
+# with a gentler zombie update (the D3 probe's lr 1e-4, 8 minibatches, higher entropy floor) and
+# a guard that releases the frozen human once s_z is back near 0.3. Run with
+# --total-steps 40000000.
+env_config: configs/env/s0_small_surround.yaml
+stage: s0_small
+zombie_counts: [3, 6, 9]
+num_envs: 1024
+total_steps: 300000000
+seed: 0
+num_threads: 20
+torch_threads: 4
+device: cuda
+human_init: /checkpoints/human/human-s0small-distill/final.pt
+zombie_init: /checkpoints/zombie/zombie-s0small-crowd-distill/final.pt
+seeds:
+  - {side: zombie, path: /checkpoints/zombie/zombie-s0small-m5-distill/final.pt, id: zombie-m5}
+  - {side: human, path: /checkpoints/human/human-s0-m4-distill/final.pt, id: human-m4}
+eval_every: 20
+eval_episodes: 128
+checkpoint_every: 20
+replay_every: 25  # learner vs learner replays in the viewer (~3.3 M env steps)
+replay_episodes: 2
+league:
+  shares: [0.5, 0.25, 0.25]
+  slots: 4
+  scripted_share: {human: 0.2, zombie: 0.0}  # key = learner side
+  lease_iters: 5
+  snapshot_every_steps: 10000000
+  pfsp: hard
+  # Engage the imbalance guard earlier than the defaults (short run league-s0small-short1:
+  # s_z fell to 0.15 without the guard engaging).
+  guard_low: 0.25  # short4: 0.3 froze the human from ~12 M to the end (s_z 0.25-0.33)
+  guard_high: 0.7
+  guard_windows: 2
+  guard_release: [0.28, 0.65]
+  guard_mode: freeze  # skip the winning side's update while the guard is engaged
+human:
+  rollout: 128
+  bptt: 64
+  epochs: 4
+  minibatches: 8
+  lr: 0.0001
+  ent_start: 0.005
+  ent_end: 0.001
+  hidden: 256
+zombie:
+  rollout: 128
+  bptt: 64
+  epochs: 4
+  minibatches: 8  # short4's 16 with lr 3e-4: target score peaked at 30 M and fell back
+  lr: 0.0001  # as the D3 probe (+6.8 pts in 10 M against a frozen human)
+  lr_floor: 0.5
+  ent_start: 0.005
+  ent_end: 0.003  # short4: zombie entropy 1.6 -> 0.93 over the second half
+  hidden: 128
