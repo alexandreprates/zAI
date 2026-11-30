@@ -16,6 +16,7 @@ import logging
 import os
 from pathlib import Path
 
+import torch
 from zai_env.config import load_config
 
 from .client import Client
@@ -98,7 +99,11 @@ def main() -> None:
     p.add_argument("--deterministic", action="store_true", help="argmax actions")
     p.add_argument("--seed", type=int, default=0, help="seed of the client-side sampling")
     p.add_argument("--seed-match", type=int, help="seed of the first match (default: random)")
+    p.add_argument(
+        "--threads", type=int, default=1, help="torch CPU threads (batch-1 actors run best on one)"
+    )
     args = p.parse_args()
+    torch.set_num_threads(args.threads)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     asyncio.run(run(args))
 

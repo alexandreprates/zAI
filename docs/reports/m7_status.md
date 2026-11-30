@@ -15,14 +15,23 @@ Done and committed (all `make test` / `make lint` green, incl. vitest):
 - M7.4 first-person view (`seen_zombies` / `seen_food` in snapshots, camera modes, radial fog,
   x-ray, HUD additions, seen outlines in 2D). Not done: front/back door labels inside a house.
 
+Done in M7.5 (2026-11-30, GPU server, idle after a reboot):
+- Criterion 2: `make play-gpu` with `league-s0small-short3` human and zombie checkpoints, both
+  sides remote, on `s0_small` at x4 (300 s of game in 75.7 s) and realtime x16 (19.5 s, no
+  timeout); replays `m1796036116-11-e0` / `m1796036202-12-e0` name both remote sides and
+  their models and re-simulate in `zai_sim.Env` to the recorded `final_hash`.
+- `make grpc-smoke` from the `arena` container against the server container: parity OK on
+  `s0_small`, S0 and the defaults, sampled and deterministic.
+- Criterion 4: the v1 checkpoint `human-s0-gpu1` played 3 S0 episodes over gRPC through the
+  adapter against the scripted zombies (obs v2 server), surviving all three.
+- Criterion 7: re-measured, ~176 decisions/s on `s0_small` and ~160/s on the defaults; the
+  client's batch-1 inference is ~80% of the time, so an idle CPU does not change the picture
+  (`grpc_throughput.md`). `zai_agent.play` / `arena.showcase` now default to one torch thread
+  (+23%).
+
 Still open for M7.5 (acceptance, 4.9.8):
-- Criterion 2: `make play` with real checkpoints from the `arena`/trainer container, both sides
-  remote, at x4 and in realtime at x16; check the replay names both agents and verifies.
-- `make grpc-smoke` from the container against the server container.
-- Criterion 4: a v1 checkpoint (`human-s0-gpu1`) playing over gRPC through the adapter.
-- Criterion 5: `arena.showcase` switching snapshots while a league runs.
+- Criterion 5: `arena.showcase` switching snapshots while a league runs (next league run,
+  e.g. `league-s0small-short4`).
 - Criterion 6: browser check of first person (live, replay with seek, only `seen_*` with x-ray
   off, >= 50 fps at 1080p with `?fps=1`); needs a person at a browser.
-- Criterion 7: re-measure lockstep throughput on an idle CPU (the reported ~200 decisions/s was
-  measured next to three GPU fine-tunes).
 - `CLAUDE.md` commands and the section 9 row; then merge `m6` / `m7` towards `main`.

@@ -21,6 +21,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import torch
 from zai_agent.client import Client
 from zai_agent.compat import check
 from zai_agent.policies import human_policy, zombie_policy
@@ -104,7 +105,11 @@ def main() -> None:
     p.add_argument("--token", default=os.environ.get("ZAI_AGENT_TOKEN") or None)
     p.add_argument("--speed", type=float, default=2.0)
     p.add_argument("--poll-s", type=float, default=60.0, help="pool.json polling interval")
+    p.add_argument(
+        "--threads", type=int, default=1, help="torch CPU threads (batch-1 actors run best on one)"
+    )
     args = p.parse_args()
+    torch.set_num_threads(args.threads)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     asyncio.run(run(args))
 
