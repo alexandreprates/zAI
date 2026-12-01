@@ -27,6 +27,9 @@ FIXTURE = Path(__file__).parent / "fixtures" / "obs_v1.npz"
 def recorded():
     data = np.load(FIXTURE)
     meta = json.loads(bytes(data["meta"]).decode())
+    for stage in meta["stages"].values():
+        # Recorded before the spawn noise rule existed.
+        stage["config"].setdefault("noise", {}).setdefault("spawn_noise", False)
     return data, meta
 
 

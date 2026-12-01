@@ -629,6 +629,8 @@ mod layout_tests {
             ..Config::default()
         };
         cfg.human.vision_fov_deg = 360.0;
+        // Keep the heard slots to the walking noise checked below.
+        cfg.noise.spawn_noise = false;
         let mut env = Env::new(cfg, 3).unwrap();
         env.human.pos = Vec2::new(100.0, 100.0);
         env.human.carried = 2;

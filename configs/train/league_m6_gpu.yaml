@@ -3,8 +3,15 @@
 # that fails at its stage's maximum budget stops the run (a user decision point, not a retry).
 # Both exploitability probes run at every gate check (about 20 min each) and every 200 M steps.
 # The top-level env_config / zombie_counts are only used for the learners' sizes.
-env_config: configs/env/s0_small.yaml
-zombie_counts: [3, 6, 9]
+#
+# Updated on 2026-12-01 with the recipe of league-s0small-short9 (the first short leagues that
+# passed, docs/reports/league_s0small_short9.md): zombies at 0.8 m/s and the spawn noise (both
+# now defaults), the surround shaping and counts 6/9/12 on s0_small, no scripted human for the
+# zombie learner, the short5 guard, and learners that start from short9's final learner
+# checkpoints with the distilled starters kept in the pool as seeds. The S0 and S1 stages are
+# unchanged and have not been run with the new rules.
+env_config: configs/env/s0_small_surround.yaml
+zombie_counts: [6, 9, 12]
 stage: s0_small
 num_envs: 1024
 total_steps: 1300000000
@@ -12,20 +19,25 @@ seed: 0
 num_threads: 20
 torch_threads: 4
 device: cuda
-human_init: /checkpoints/human/human-s0small-distill/final.pt
-zombie_init: /checkpoints/zombie/zombie-s0small-crowd-distill/final.pt
+human_init: /checkpoints/human/league-s0small-short9/latest.pt
+zombie_init: /checkpoints/zombie/league-s0small-short9/latest.pt
 seeds:
+  - {side: zombie, path: /checkpoints/zombie/zombie-s0small-crowd-distill/final.pt, id: zombie-distill}
+  - {side: human, path: /checkpoints/human/human-s0small-distill/final.pt, id: human-distill}
   - {side: zombie, path: /checkpoints/zombie/zombie-s0small-m5-distill/final.pt, id: zombie-m5}
   - {side: human, path: /checkpoints/human/human-s0-m4-distill/final.pt, id: human-m4}
 gate_every: 40
 gate_episodes: 128
-probe_at_gates: true
+# The probes train in a second process on the same GPU; next to the 6/9/12 league (~10 GB) they
+# do not fit a 12 GB card, so they are off here and run by hand (`make probe-gpu`) while the
+# trainer is stopped. The gate's probe condition then stays unmet until a probe is recorded.
+probe_at_gates: false
 probe_steps: 10000000
-probe_every_steps: 200000000
+probe_every_steps: 0
 stages:
   - name: s0_small
-    env_config: configs/env/s0_small.yaml
-    zombie_counts: [3, 6, 9]
+    env_config: configs/env/s0_small_surround.yaml
+    zombie_counts: [6, 9, 12]
     min_steps: 100000000
     max_steps: 300000000
     gate:
@@ -74,16 +86,17 @@ replay_episodes: 2
 league:
   shares: [0.5, 0.25, 0.25]
   slots: 4
-  scripted_share: 0.2
+  scripted_share: {human: 0.2, zombie: 0.0}  # key = learner side
   lease_iters: 5
   snapshot_every_steps: 10000000
   pfsp: hard
   # Engage the imbalance guard earlier than the defaults (short run league-s0small-short1:
   # s_z fell to 0.15 without the guard engaging).
-  guard_low: 0.3
+  guard_low: 0.25  # short4: 0.3 froze the human from ~12 M to the end (s_z 0.25-0.33)
   guard_high: 0.7
   guard_windows: 2
-  guard_release: [0.35, 0.65]
+  guard_release: [0.28, 0.65]
+  guard_mode: freeze  # skip the winning side's update while the guard is engaged
 human:
   rollout: 128
   bptt: 64
@@ -98,7 +111,11 @@ zombie:
   bptt: 64
   epochs: 4
   minibatches: 8
+  # Same update, lower peak memory: 6906 zombie agents ran out of memory on a 12 GB card
+  # (RTX 3060) with whole minibatches.
+  grad_chunks: 4
   lr: 0.0003  # 1.5e-4 barely moved the zombies in league-s0small-short1 (approx_kl ~0.001)
+  lr_floor: 0.5
   ent_start: 0.005
   ent_end: 0.001
   hidden: 128

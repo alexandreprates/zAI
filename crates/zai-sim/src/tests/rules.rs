@@ -91,15 +91,15 @@ fn pickup_collects_food_and_makes_hundred_meter_noise() {
 
 #[test]
 fn spawn_noise_is_heard_by_every_zombie_at_reset() {
-    let cfg = open_field(40);
+    let mut cfg = open_field(40);
+    cfg.noise.spawn_noise = false;
     let silent = make_env(cfg.clone());
     assert!(silent.events().is_empty());
     assert!(silent.zombies.iter().all(|z| z.heard.is_empty()));
     assert_eq!(silent.human.last_noise_time, None);
 
-    let mut cfg = cfg;
-    cfg.noise.spawn_noise = true;
-    let mut env = make_env(cfg);
+    // On by default.
+    let mut env = make_env(open_field(40));
     let source = env.human.pos;
     assert_eq!(env.events().len(), 1);
     assert_eq!(env.events()[0].kind, NoiseKind::Pickup);

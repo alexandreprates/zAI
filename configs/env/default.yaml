@@ -34,7 +34,7 @@ noise:
   door_close_radius_m: 200.0
   localization_sigma: 0.0
   memory_s: 30.0
-  spawn_noise: false   # experimental: pickup noise at the human's spawn, heard by every zombie
+  spawn_noise: true   # pickup noise at the human's spawn, heard by every zombie whatever the distance
 
 house:
   width_m: 12.0

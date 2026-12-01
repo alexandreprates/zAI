@@ -9,7 +9,7 @@ A humans-vs-zombies survival game built as a multi-agent reinforcement learning 
 - **Map:** 500 x 500 m with 10 houses, each with a front and a back door. Houses can only be entered through doors, and closing one door opens the other.
 - **Human (1 per match):** sees 100 m inside a 120-degree field of view, walks 1 m/s, must eat a food package every 90 s or starve, and slows down by 20% of the base speed for every package carried. It dies on contact with a zombie and is the only one who can close doors.
 - **Zombies (default 20):** they cannot see. They hear noise within 300 m, walk 0.8 m/s and attack by colliding with the human.
-- **Noise:** walking is heard within 10 m, picking up food within 100 m and closing a door within 200 m.
+- **Noise:** walking is heard within 10 m, picking up food within 100 m and closing a door within 200 m. When a match starts the human makes a pickup noise at its spawn that every zombie hears, whatever the distance.
 
 The observations are asymmetric: the human perceives by sight, the zombies by sound. Training uses a curriculum of smaller maps (S0: 150 m, 3 houses; warm-up `s0_small`: 75 m) before the full PRD map.
 

@@ -70,8 +70,8 @@ pub struct NoiseConfig {
     /// Heard events older than this are forgotten.
     pub memory_s: f32,
     /// The human makes a food-pickup noise at its spawn position when an episode starts,
-    /// heard by every zombie on the map whatever the distance (experimental balance rule,
-    /// off by default).
+    /// heard by every zombie on the map whatever the distance (rule adopted on 2026-12-01
+    /// after league-s0small-short9; `false` restores the earlier behavior).
     pub spawn_noise: bool,
 }
 
@@ -180,7 +180,7 @@ impl Default for NoiseConfig {
             door_close_radius_m: 200.0,
             localization_sigma: 0.0,
             memory_s: 30.0,
-            spawn_noise: false,
+            spawn_noise: true,
         }
     }
 }

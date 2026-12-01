@@ -25,6 +25,7 @@ Criar um jogo estilo sobrevivencia humanos vs zumbis para treinamento de dois mo
     Para cada pacote de comida carregado a velocidade de movimento diminui em 20% da velocidade base (redução linear, não composta: com 5 ou mais pacotes o humano não consegue se mover);
     Para cada pacote de comida coletado no mapa deve disparar um evento de ruido em um raio de 100m;
     Caminhar deve fazer ruido em um raio de 10m;
+    Ao nascer, no início da partida, faz o ruido de coletar um pacote de comida, ouvido por todos os zumbis do mapa independente da distância;
     Pode fechar a porta de uma casa, esta ação faz ruido raio de 200m;
     Ao colidir com um zumbi ele morre;
 
