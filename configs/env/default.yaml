@@ -26,7 +26,7 @@ human:
 
 zombie:
   hearing_radius_m: 300.0
-  speed_mps: 0.7   # PRD originally 0.5; raised after the M2 balance sweep
+  speed_mps: 0.8   # PRD originally 0.5; 0.7 after the M2 balance sweep, 0.8 after league-s0small-short8
 
 noise:
   walk_radius_m: 10.0
@@ -34,6 +34,7 @@ noise:
   door_close_radius_m: 200.0
   localization_sigma: 0.0
   memory_s: 30.0
+  spawn_noise: false   # experimental: pickup noise at the human's spawn, heard by every zombie
 
 house:
   width_m: 12.0

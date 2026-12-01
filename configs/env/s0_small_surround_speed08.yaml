@@ -1,0 +1,22 @@
+# s0_small_surround with zombies at 0.8 m/s (the speed of a human carrying one package; balance
+# experiment approved by the user on 2026-12-01 after the speed probe of
+# docs/reports/league_s0small_short6_short7.md). A separate file so the configs that use
+# s0_small_surround.yaml stay unchanged; kept in sync with it by hand.
+map_size_m: 75.0
+house_count: 3
+zombie_count: 3
+food_count: 50
+food_near_spawn_count: 3
+food_near_spawn_radius_m: 15.0
+episode_cap_s: 300.0
+min_spawn_distance_m: 25.0
+reward:
+  human_food_shaping: 1.0
+  zombie_distance_shaping: 0.5
+  zombie_step_penalty: 0.0
+  # Team surround potential k * (W - |sum w_i u_i|) / max(W, 2), w_i = 1 - min(d_i, 30) / 30
+  # (see Env::surround_potential).
+  zombie_surround_shaping: 0.25
+  zombie_surround_range_m: 30.0
+zombie:
+  speed_mps: 0.8

@@ -69,6 +69,10 @@ pub struct NoiseConfig {
     pub localization_sigma: f32,
     /// Heard events older than this are forgotten.
     pub memory_s: f32,
+    /// The human makes a food-pickup noise at its spawn position when an episode starts,
+    /// heard by every zombie on the map whatever the distance (experimental balance rule,
+    /// off by default).
+    pub spawn_noise: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -163,7 +167,7 @@ impl Default for ZombieConfig {
     fn default() -> Self {
         Self {
             hearing_radius_m: 300.0,
-            speed_mps: 0.7,
+            speed_mps: 0.8,
         }
     }
 }
@@ -176,6 +180,7 @@ impl Default for NoiseConfig {
             door_close_radius_m: 200.0,
             localization_sigma: 0.0,
             memory_s: 30.0,
+            spawn_noise: false,
         }
     }
 }

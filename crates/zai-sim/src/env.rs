@@ -263,6 +263,9 @@ impl Env {
         self.zombie_rewards.clear();
         self.zombie_rewards.resize(self.zombies.len(), 0.0);
         self.stats = EpisodeStats::default();
+        if self.cfg.noise.spawn_noise {
+            self.announce_spawn();
+        }
         self.update_perception();
     }
 
@@ -665,6 +668,37 @@ impl Env {
             time: self.time,
         });
         self.human.last_noise_time = Some(self.time);
+    }
+
+    /// The spawn noise (`noise.spawn_noise`): a pickup noise at the human's position that every
+    /// zombie hears, beyond the pickup radius and the hearing radius. Heard before the first
+    /// decision; the event stays in `events()` until the first step, so the first frame shows
+    /// it (with a radius that covers the map).
+    fn announce_spawn(&mut self) {
+        let source = self.human.pos;
+        let sigma = self.cfg.noise.localization_sigma;
+        self.events.push(NoiseEvent {
+            pos: source,
+            kind: NoiseKind::Pickup,
+            radius: self.cfg.map_size_m * std::f32::consts::SQRT_2,
+            time: self.time,
+        });
+        self.human.last_noise_time = Some(self.time);
+        for z in self.zombies.iter_mut() {
+            let mut pos = source;
+            if sigma > 0.0 {
+                pos += gaussian2(&mut self.rng) * (sigma * z.pos.distance(source));
+            }
+            push_heard(
+                &mut z.heard,
+                HeardEvent {
+                    pos,
+                    kind: NoiseKind::Pickup,
+                    time: self.time,
+                },
+            );
+            z.last_heard_time = Some(self.time);
+        }
     }
 
     /// Delivers this step's noise events to zombies in range and forgets old ones.

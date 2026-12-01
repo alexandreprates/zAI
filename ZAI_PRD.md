@@ -33,7 +33,7 @@ Criar um jogo estilo sobrevivencia humanos vs zumbis para treinamento de dois mo
     Colidir com o humano para ataca-lo;
     O numero de zumbis por partida deve ser definido por variavel de ambiente (padrão 20);
     Raio de audição de 300m;
-    Velocidade de caminhada de 0.7 metros por segundo;
+    Velocidade de caminhada de 0.8 metros por segundo;
     Não é capaz de abrir ou fechar portas
 
 ### Casas

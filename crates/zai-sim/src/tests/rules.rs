@@ -24,12 +24,12 @@ fn speed_is_linear_on_base_speed_and_zero_at_five_packages() {
 }
 
 #[test]
-fn zombie_speed_is_point_seven_meters_per_second() {
+fn zombie_speed_is_point_eight_meters_per_second() {
     let mut env = make_env(open_field(1));
     env.human.pos = Vec2::new(400.0, 400.0);
     env.zombies[0].pos = Vec2::new(100.0, 100.0);
     env.step(IDLE, &[EAST]);
-    assert!((env.zombies[0].pos.x - 100.35).abs() < 1e-4);
+    assert!((env.zombies[0].pos.x - 100.4).abs() < 1e-4);
 }
 
 #[test]
@@ -87,6 +87,39 @@ fn pickup_collects_food_and_makes_hundred_meter_noise() {
     assert_eq!(env.zombies[0].heard[0].kind, NoiseKind::Pickup);
     assert!(env.zombies[1].heard.is_empty());
     assert!(!env.human_action_mask()[MOVE_ACTIONS + INTERACT_PICKUP as usize]);
+}
+
+#[test]
+fn spawn_noise_is_heard_by_every_zombie_at_reset() {
+    let cfg = open_field(40);
+    let silent = make_env(cfg.clone());
+    assert!(silent.events().is_empty());
+    assert!(silent.zombies.iter().all(|z| z.heard.is_empty()));
+    assert_eq!(silent.human.last_noise_time, None);
+
+    let mut cfg = cfg;
+    cfg.noise.spawn_noise = true;
+    let mut env = make_env(cfg);
+    let source = env.human.pos;
+    assert_eq!(env.events().len(), 1);
+    assert_eq!(env.events()[0].kind, NoiseKind::Pickup);
+    assert_eq!(env.events()[0].pos, source);
+    assert_eq!(env.human.last_noise_time, Some(0.0));
+    assert_eq!(env.human.carried, 0);
+    // Beyond the pickup radius (100 m) and, for some, beyond the hearing radius (300 m).
+    assert!(env.zombies.iter().all(|z| z.pos.distance(source) > 100.0));
+    assert!(env.zombies.iter().any(|z| z.pos.distance(source) > 300.0));
+    for z in &env.zombies {
+        assert_eq!(z.heard.len(), 1);
+        assert_eq!(z.heard[0].kind, NoiseKind::Pickup);
+        assert_eq!(z.heard[0].pos, source);
+        assert_eq!(z.last_heard_time, Some(0.0));
+    }
+
+    // The spawn noise is delivered once, not again by the first step.
+    env.step(IDLE, &stay(&env));
+    assert!(env.events().is_empty());
+    assert!(env.zombies.iter().all(|z| z.heard.len() == 1));
 }
 
 #[test]

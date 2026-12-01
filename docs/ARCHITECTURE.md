@@ -159,7 +159,7 @@ Configuration: YAML files (`configs/env/`) merged in Python and validated by the
 ### 3.4 Zombie rules
 
 - Count `ZAI_ZOMBIE_COUNT`; during training sampled per environment group from a range (section 4.4) so the policy generalizes across counts.
-- Speed 0.7 m/s (PRD originally 0.5 m/s, raised by the user after the M2 balance sweep), cannot interact with doors, blocked by walls and closed doors.
+- Speed 0.8 m/s, equal to a human carrying one package (PRD originally 0.5 m/s, raised by the user to 0.7 after the M2 balance sweep and to 0.8 on 2026-12-01 after `league-s0small-short8`, section 4.8.9; everything measured before that date used 0.7), cannot interact with doors, blocked by walls and closed doors.
 - Spawn: uniform random, at least 150 m from the human.
 - Zombies are silent (they emit no noise; the human has no hearing).
 
@@ -170,6 +170,7 @@ Configuration: YAML files (`configs/env/`) merged in Python and validated by the
 | Human walking | 10 m | Once per decision step in which the human moved > 0.05 m, at the end position. |
 | Food pickup | 100 m | On each successful pickup. |
 | Door close | 200 m | On each successful close, at the door position. |
+| Spawn (optional) | whole map | With `noise.spawn_noise: true` (experimental balance rule, off by default): one food-pickup noise at the human's spawn position when the episode starts, heard by every zombie whatever the distance (not capped by the hearing radius) and delivered before the first decision. |
 
 A zombie hears an event iff `distance(zombie, source) <= min(event_radius, hearing_radius=300)`. Walls do not attenuate. Source position is exact by default; `noise_localization_sigma` (fraction of distance, Gaussian) is available as a curriculum knob.
 
@@ -230,7 +231,7 @@ Zombies (shared team reward, identical for all zombies):
 - Curriculum stages S0-S1 only: potential-based shaping on `Phi = -min_zombie_distance_to_human / 500` (privileged, computed in the env, never in the actor input), scale 0.5, annealed to 0 before S2. **Replaced in M5** by a non-negative per-zombie potential (section 4.6): `Phi_i = c * (1 - min(d_i, 100) / 100)`, `c` on a catch and 0 on starvation; S0 also sets the step penalty to 0.
 
 Reward-hacking review:
-- **Human hoarding**: self-limiting (2 packages already make the human slower than zombies: 0.6 vs 0.7 m/s; 5 freeze it); the pickup action is explicit, so there is no automatic trap. Tracked via the "carried distribution" metric.
+- **Human hoarding**: self-limiting (1 package already makes the human as slow as the zombies, 0.8 m/s, and 2 make it slower, 0.6; 5 freeze it); the pickup action is explicit, so there is no automatic trap. Tracked via the "carried distribution" metric.
 - **Human freezing in silence**: legitimate "noise discipline" tactic, bounded by starvation (at most `(carried + 1) * 90 s`). Not a hack, but it can create a degenerate equilibrium if zombies never hear anything (section 8).
 - **Zombies camping food/houses**: legitimate ambush tactic. The per-step penalty is small enough not to forbid it.
 - **Shaping exploits** (e.g. zombies orbiting at constant distance): prevented by using potential-based shaping only and removing it entirely in S2.
@@ -700,6 +701,12 @@ On no-go with D3 showing that no single-side setup improves against h0002 either
 
 **Results of `league-s0small-short5` (2026-11-30): no-go, worse than short4** (`docs/reports/league_s0small_short5.md`). The new guard released the human once (~20 M, snapshot h0003, Elo 1578 vs the starter's 1414), after which `s_z` fell to 0.16-0.21 and the human was frozen again (`frozen_frac_human` 0.64). The zombie learner ended below its starter against the latest human (caught vs h0003 0.240 -> 0.193, Elo 1387 -> 1334), its entropy rose 1.92 -> 2.23 with `approx_kl` 0.0014, and the anchor dipped to 0.60 (0.664 in cross-play). With the zombie optimizer now varied in both directions (short4: entropy collapse, short5: entropy inflation) and the same outcome against learned humans, and with D4 and the per-count rates (~0.1 / 0.2 / 0.4 at 3 / 6 / 9), this is the no-go branch above: further league tuning at 3/6/9 is not the lever. Proposed, not approved: `league-s0small-short6` (`configs/train/league_s0small_short6_gpu.yaml`: short3 plus change 1, short5's guard and zombie counts 6/9/12, a balance decision for the user); after that, the zombie speed decision of section 7.
 
+**Results of `league-s0small-short6` and `league-s0small-short7` (2026-12-01, RTX 3060): no-go** (`docs/reports/league_s0small_short6_short7.md`). short6 (counts 6/9/12, run with the user's go-ahead) passed the balance criteria (`s_z` 0.262 over the last 10 M, `frozen_frac_human` 0.26, anchor 0.875) but the zombie learner again ended below its starter (caught vs h0003 0.323 -> 0.276, Elo 1492 -> 1460). short7 (short6 plus the experimental `noise.spawn_noise` rule of section 3.5) gained early (z0002 Elo 1488 vs 1471) and faded (z0004 1430, `s_z` 0.222). Neither more zombies nor more information is the lever, consistent with D4. An evaluation-only speed probe with the short6 checkpoints (same report) gives, against h0004 at 6/9/12, caught 0.24-0.28 at 0.7 m/s, 0.31-0.35 at 0.75, 0.41-0.42 at 0.8 and 0.55-0.57 at 0.85 (humans not adapted to the new speed, so an upper bound); a shorter hunger interval adds starvation, not catches. Proposed, not approved: `league-s0small-short8` = short6 with `zombie.speed_mps: 0.8`, the zombie speed decision of section 7.
+
+**Results of `league-s0small-short8` (2026-12-01): go** (`docs/reports/league_s0small_short8.md`). short6 with zombies at 0.8 m/s, approved by the user. The zombie learner ended above its starter against the learned humans (caught vs h0003 0.370 -> 0.510, Elo 1375 [1355, 1403] -> 1455 [1432, 1484]) with the anchor at 0.89, the human learner was never frozen and still improved (Elo 1150 -> 1439), and `s_z` over the last 10 M was 0.416 (min 0.353). Only the zombie `approx_kl` (0.0017) missed its band. The user then adopted 0.8 m/s as the default zombie speed (2026-12-01: `ZAI_PRD.md`, `Config`, `configs/env/default.yaml`), so the stage configs now run at 0.8; the starters and seeds were distilled at 0.7 m/s. `league-s0small-long1` (same config, 100 M steps) was stopped at 29.9 M steps by the user's request in favour of short9.
+
+**Results of `league-s0small-short9` (2026-12-01): go, better than short8** (`docs/reports/league_s0small_short9.md`). short8 plus the spawn noise (`noise.spawn_noise`), requested by the user. The zombie learner improved with every snapshot (Elo 1409 [1384, 1435] -> 1554 [1529, 1583]; caught vs h0003 0.422 -> 0.604 and vs the newest human h0004 0.326 -> 0.492) without forgetting the human starter or the scripted human (anchor 0.92), while the human learner was never frozen and gained 350 Elo; `s_z` over the last 10 M was 0.532. Only the zombie `approx_kl` (0.0017) missed its band. Unlike at 0.7 m/s (short7), the spawn noise keeps helping once the human has adapted. Open user decisions: making the spawn noise a rule of the game (PRD, default), and a longer run or the curriculum with both rules.
+
 #### 4.8.10 Risks
 
 - **S0 catchability against a learned human** (risk 1 of section 8, still open): the S0 zombie gate may not pass even with 4-8 zombies. Fallbacks, in order: `food_near_spawn_count: 3` on S0 (early pickup noise, as on `s0_small`); an intermediate 110 m stage; higher counts. Each is a user decision at the failed gate.
@@ -1070,7 +1077,7 @@ Observations are raw `f32` bytes produced by the same Rust encoder as training, 
 
 Q1-Q6 were answered on 2026-11-24 (see the header), as was the server sizing (24 CPU cores, 64 GB RAM). Open:
 
-- Q7 was answered: zombie speed is now 0.7 m/s (PRD changed). See risk 1 for the re-run sweep; see risk 1 for the re-run sweep. After the field-of-view experiments the user adopted a 120-degree human field of view with 20 zombies and 120 food as defaults (2026-11-24); catch rates are re-evaluated with learned zombies in M5.
+- Q7 was answered: zombie speed was raised to 0.7 m/s (PRD changed) and, on 2026-12-01, to 0.8 m/s after `league-s0small-short8` (4.8.9). See risk 1 for the re-run sweep; see risk 1 for the re-run sweep. After the field-of-view experiments the user adopted a 120-degree human field of view with 20 zombies and 120 food as defaults (2026-11-24); catch rates are re-evaluated with learned zombies in M5.
 
 ---
 
