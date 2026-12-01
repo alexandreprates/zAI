@@ -50,6 +50,9 @@ class MAPPOConfig:
     bptt: int = 64
     epochs: int = 3
     minibatches: int = 8
+    # Splits each minibatch into this many pieces whose gradients are accumulated before the
+    # optimizer step: the same update with a lower peak GPU memory.
+    grad_chunks: int = 1
     lr: float = 3e-4
     # The linear lr decay stops at this fraction of `lr` (0: decays to 0).
     lr_floor: float = 0.0
@@ -65,6 +68,8 @@ class MAPPOConfig:
     def __post_init__(self):
         if self.rollout % self.bptt:
             raise ValueError("rollout must be a multiple of bptt")
+        if self.grad_chunks < 1:
+            raise ValueError("grad_chunks must be at least 1")
 
 
 class ZombieMAPPO:
@@ -147,41 +152,56 @@ class ZombieMAPPO:
             # The agent count depends on how envs split into groups, so minibatches may
             # differ in size by one sequence.
             for idx in torch.randperm(n, device=self.device).tensor_split(cfg.minibatches):
-                dist = self.actor.sequence(data["obs"][idx], h0[idx], data["starts"][idx])
-                logp = dist.log_prob(data["actions"][idx].reshape(-1)).reshape(len(idx), L)
-                entropy = dist.entropy().mean()
-
-                adv = data["advantages"][idx]
-                adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-                log_ratio = logp - data["logp"][idx]
-                ratio = log_ratio.exp()
-                pg = -torch.min(ratio * adv, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv).mean()
-
-                with timer("update_gather"):
-                    rows = seq_t0[idx].unsqueeze(1) + offsets  # [mb, L]
-                    mb_state = state[rows, seq_env[idx].unsqueeze(1)]  # [mb, L, S]
-                v_pred = self.critic(
-                    mb_state.reshape(-1, state.shape[-1]),
-                    data["obs"][idx].reshape(-1, data["obs"].shape[-1]),
-                ).reshape(len(idx), L)
-                v_target = self.value_rms.normalize(data["returns"][idx])
-                v_loss = 0.5 * (v_pred - v_target).pow(2).mean()
-
-                loss = pg - ent_coef * entropy + cfg.vf_coef * v_loss
+                # Advantages are normalized over the whole minibatch, and every loss term is a
+                # mean over its elements, so the size-weighted pieces add up to the minibatch
+                # loss whatever `grad_chunks` is.
+                adv_all = data["advantages"][idx]
+                adv_mean, adv_std = adv_all.mean(), adv_all.std()
+                mb = dict.fromkeys(stats, 0.0)
                 self.optimizer.zero_grad(set_to_none=True)
-                loss.backward()
+                for part in idx.tensor_split(cfg.grad_chunks):
+                    if len(part) == 0:
+                        continue
+                    weight = len(part) / len(idx)
+                    dist = self.actor.sequence(data["obs"][part], h0[part], data["starts"][part])
+                    logp = dist.log_prob(data["actions"][part].reshape(-1)).reshape(len(part), L)
+                    entropy = dist.entropy().mean()
+
+                    adv = (data["advantages"][part] - adv_mean) / (adv_std + 1e-8)
+                    log_ratio = logp - data["logp"][part]
+                    ratio = log_ratio.exp()
+                    pg = -torch.min(
+                        ratio * adv, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv
+                    ).mean()
+
+                    with timer("update_gather"):
+                        rows = seq_t0[part].unsqueeze(1) + offsets  # [mb, L]
+                        mb_state = state[rows, seq_env[part].unsqueeze(1)]  # [mb, L, S]
+                    v_pred = self.critic(
+                        mb_state.reshape(-1, state.shape[-1]),
+                        data["obs"][part].reshape(-1, data["obs"].shape[-1]),
+                    ).reshape(len(part), L)
+                    v_target = self.value_rms.normalize(data["returns"][part])
+                    v_loss = 0.5 * (v_pred - v_target).pow(2).mean()
+
+                    loss = pg - ent_coef * entropy + cfg.vf_coef * v_loss
+                    (loss * weight).backward()
+
+                    with torch.no_grad():
+                        mb["policy_loss"] += weight * pg.item()
+                        mb["value_loss"] += weight * v_loss.item()
+                        mb["entropy"] += weight * entropy.item()
+                        mb["approx_kl"] += weight * ((ratio - 1) - log_ratio).mean().item()
+                        mb["clipfrac"] += (
+                            weight * ((ratio - 1).abs() > cfg.clip).float().mean().item()
+                        )
                 nn.utils.clip_grad_norm_(
                     list(self.actor.parameters()) + list(self.critic.parameters()),
                     cfg.max_grad_norm,
                 )
                 self.optimizer.step()
-
-                with torch.no_grad():
-                    stats["policy_loss"].append(pg.item())
-                    stats["value_loss"].append(v_loss.item())
-                    stats["entropy"].append(entropy.item())
-                    stats["approx_kl"].append(((ratio - 1) - log_ratio).mean().item())
-                    stats["clipfrac"].append(((ratio - 1).abs() > cfg.clip).float().mean().item())
+                for k, v in mb.items():
+                    stats[k].append(v)
 
         ret, val = rollout["returns"], rollout["values"]
         explained = 1.0 - (ret - val).var().item() / max(ret.var().item(), 1e-8)

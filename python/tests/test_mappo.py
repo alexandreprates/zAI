@@ -116,6 +116,27 @@ def test_one_training_iteration_bootstraps_truncation_and_round_trips(tmp_path):
     assert res.episodes == 4
 
 
+def test_grad_chunks_do_not_change_the_update():
+    env = ZombieTrainingEnv(tiny_config(), [2, 3], 4, scripted_human, num_threads=1)
+    whole, chunked = mappo(), mappo(grad_chunks=3)
+    chunked.actor.load_state_dict(whole.actor.state_dict())
+    chunked.critic.load_state_dict(whole.critic.state_dict())
+    batch = env.reset()
+    h = whole.actor.initial_state(env.num_agents)
+    start = torch.ones(env.num_agents, dtype=torch.bool)
+    rollout, *_ = whole.collect(env, batch, h, start, np.zeros(env.num_agents), EpisodeStats())
+    outs = []
+    for algo in (whole, chunked):
+        torch.manual_seed(0)  # same minibatch permutations
+        outs.append(algo.update(rollout, progress=0.5))
+    for k, v in outs[0].items():
+        assert outs[1][k] == pytest.approx(v, rel=1e-4, abs=1e-6), k
+    for a, b in zip(whole.actor.parameters(), chunked.actor.parameters(), strict=True):
+        assert torch.allclose(a, b, rtol=1e-4, atol=1e-6)
+    for a, b in zip(whole.critic.parameters(), chunked.critic.parameters(), strict=True):
+        assert torch.allclose(a, b, rtol=1e-4, atol=1e-6)
+
+
 def test_truncation_reward_includes_the_bootstrapped_value(monkeypatch):
     # 0.5 s episodes truncate after one decision for every env.
     env = ZombieTrainingEnv(tiny_config(cap_s=0.5), [2], 2, scripted_human, num_threads=1)

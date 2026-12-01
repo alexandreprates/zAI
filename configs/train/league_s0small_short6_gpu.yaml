@@ -49,6 +49,9 @@ zombie:
   bptt: 64
   epochs: 4
   minibatches: 8
+  # Same update, lower peak memory: 6906 zombie agents ran out of memory on a 12 GB card
+  # (RTX 3060) with whole minibatches.
+  grad_chunks: 4
   lr: 0.0003  # short5's 1e-4 with ent_end 0.003: entropy rose 1.92 -> 2.23, approx_kl 0.0014
   lr_floor: 0.5
   ent_start: 0.005
