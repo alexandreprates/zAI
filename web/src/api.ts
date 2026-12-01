@@ -8,6 +8,7 @@ import type {
   ModelInfo,
   ReplaySummary,
   RunSummary,
+  ServerInfo,
 } from "./types";
 
 async function json<T>(res: Response): Promise<T> {
@@ -18,6 +19,7 @@ async function json<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export const getServerInfo = () => fetch("/api/server").then((r) => json<ServerInfo>(r));
 export const listMatches = () => fetch("/api/matches").then((r) => json<MatchInfo[]>(r));
 export const listReplays = () => fetch("/api/replays").then((r) => json<ReplaySummary[]>(r));
 export const listModels = () => fetch("/api/models").then((r) => json<ModelInfo[]>(r));

@@ -184,6 +184,41 @@ async fn metrics_matches_and_replays_end_to_end() {
 }
 
 #[tokio::test]
+async fn read_only_server_serves_replays_but_refuses_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = AppState::new(Config::default(), dir.path().join("replays"), None);
+    state.read_only = true;
+    let router = app(Arc::new(state), None);
+
+    let (status, info) = call(&router, "GET", "/api/server", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(info["read_only"], json!(true));
+
+    let (status, body) = call(&router, "POST", "/api/matches", Some(json!({}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], json!("the server is read-only"));
+    let stop = json!({"stop": true});
+    assert_eq!(
+        call(&router, "POST", "/api/matches/m1/control", Some(stop))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let post = json!({"run_id": "r1", "model": "human", "step": 10, "scalars": {"reward": 0.5}});
+    assert_eq!(
+        call(&router, "POST", "/api/metrics", Some(post)).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Reads keep working.
+    for uri in ["/api/matches", "/api/replays", "/api/models", "/api/runs"] {
+        let (status, body) = call(&router, "GET", uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert_eq!(body, json!([]), "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn trained_models_play_live_matches() {
     let dir = tempfile::tempdir().unwrap();
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");

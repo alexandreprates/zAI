@@ -2,6 +2,7 @@ import "./style.css";
 
 import {
   createMatch,
+  getServerInfo,
   listMatches,
   listModels,
   listReplays,
@@ -481,6 +482,13 @@ async function main(): Promise<void> {
   charts = new Charts($("charts"));
   league = new LeaguePanel($("league"));
   setupControls();
+  // A read-only server (public showcase) only plays replays: hide what would start or list
+  // live matches. Servers without the endpoint keep the full viewer.
+  const server = await getServerInfo().catch(() => null);
+  if (server?.read_only) {
+    $("new-match-section").hidden = true;
+    $("matches-section").hidden = true;
+  }
   await refreshLists();
   setInterval(refreshLists, 3000);
 }

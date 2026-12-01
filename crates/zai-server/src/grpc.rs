@@ -100,6 +100,7 @@ impl pb::agent_service_server::AgentService for AgentApi {
             Ok(info) => Ok(Response::new(pb::MatchCreated { match_id: info.id })),
             Err(e @ CreateError::BadRequest(_)) => Err(Status::invalid_argument(e.message())),
             Err(e @ CreateError::TooManyRemote(_)) => Err(Status::resource_exhausted(e.message())),
+            Err(e @ CreateError::ReadOnly) => Err(Status::permission_denied(e.message())),
             Err(e @ CreateError::Internal(_)) => Err(Status::internal(e.message())),
         }
     }

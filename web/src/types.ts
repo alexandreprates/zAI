@@ -57,6 +57,13 @@ export interface PerSide<T> {
   zombies: T | null;
 }
 
+/** `GET /api/server`. */
+export interface ServerInfo {
+  version: string;
+  /** Matches cannot be created or controlled; the viewer only plays replays. */
+  read_only: boolean;
+}
+
 export interface ModelInfo {
   id: string;
   side: "human" | "zombie";

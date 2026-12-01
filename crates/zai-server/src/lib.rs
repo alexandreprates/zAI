@@ -45,6 +45,9 @@ pub struct AppState {
     pub remote: RemoteSettings,
     /// `ZAI_AGENT_TOKEN`: bearer token required on every gRPC call when set.
     pub agent_token: Option<String>,
+    /// `ZAI_READ_ONLY`: replays, models and metrics are served, but matches cannot be created
+    /// or controlled and metrics cannot be posted (public showcase deployments).
+    pub read_only: bool,
     next_id: AtomicU64,
 }
 
@@ -67,6 +70,7 @@ impl AppState {
             metrics_tx,
             remote: RemoteSettings::default(),
             agent_token: None,
+            read_only: false,
             next_id: AtomicU64::new(1),
         }
     }
@@ -123,6 +127,7 @@ pub fn merge_config(base: &Config, overrides: &serde_json::Value) -> Result<Conf
 pub fn app(state: Arc<AppState>, web_dir: Option<PathBuf>) -> Router {
     let router = Router::new()
         .route("/healthz", get(|| async { zai_sim::VERSION }))
+        .route("/api/server", get(api::server_info))
         .route("/api/config/default", get(api::default_config))
         .route(
             "/api/matches",

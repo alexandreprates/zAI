@@ -5,7 +5,8 @@
 //! holds `replays/` and `metrics.db`), `ZAI_WEB_DIR` (built viewer, optional),
 //! `ZAI_ZOMBIE_COUNT` / `ZAI_FOOD_COUNT` (base config overrides), `ZAI_REMOTE_JOIN_TIMEOUT_S` /
 //! `ZAI_REMOTE_TIMEOUT_S` / `ZAI_MAX_REMOTE_MATCHES` (remote sides), `ZAI_AGENT_TOKEN`
-//! (required on gRPC calls when set), `RUST_LOG`.
+//! (required on gRPC calls when set), `ZAI_READ_ONLY` (`1` / `true`: serve replays, models and
+//! metrics but refuse new matches, match control and metric posts), `RUST_LOG`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,6 +48,11 @@ async fn main() {
     state.agent_token = std::env::var("ZAI_AGENT_TOKEN")
         .ok()
         .filter(|t| !t.is_empty());
+    state.read_only = std::env::var("ZAI_READ_ONLY")
+        .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "True"));
+    if state.read_only {
+        tracing::info!("read-only mode: matches and metric posts are disabled");
+    }
     let state = Arc::new(state);
 
     let addr = std::env::var("ZAI_HTTP_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());

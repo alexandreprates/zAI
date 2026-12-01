@@ -23,6 +23,13 @@ fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
 }
 
+const READ_ONLY: &str = "the server is read-only";
+
+/// `{"version", "read_only"}`: what the viewer needs to know before offering controls.
+pub async fn server_info(State(state): State<Arc<AppState>>) -> Response {
+    Json(json!({ "version": zai_sim::VERSION, "read_only": state.read_only })).into_response()
+}
+
 pub async fn default_config(State(state): State<Arc<AppState>>) -> Response {
     Json(&state.base_config).into_response()
 }
@@ -45,6 +52,8 @@ pub enum CreateError {
     BadRequest(String),
     /// `ZAI_MAX_REMOTE_MATCHES` matches with a remote side are already live.
     TooManyRemote(usize),
+    /// The server runs with `ZAI_READ_ONLY`.
+    ReadOnly,
     Internal(String),
 }
 
@@ -55,12 +64,16 @@ impl CreateError {
             CreateError::TooManyRemote(n) => {
                 format!("at most {n} matches with a remote side can run at once")
             }
+            CreateError::ReadOnly => READ_ONLY.into(),
         }
     }
 }
 
 /// Creates and registers a match (shared by `POST /api/matches` and gRPC `CreateMatch`).
 pub async fn create(state: &Arc<AppState>, req: MatchRequest) -> Result<MatchInfo, CreateError> {
+    if state.read_only {
+        return Err(CreateError::ReadOnly);
+    }
     let cfg = merge_config(&state.base_config, &req.config).map_err(CreateError::BadRequest)?;
     let remote = req.human.is_remote() || req.zombies.is_remote();
     if req.realtime && !(remote && matches::clamp_speed(req.speed) > 0.0) {
@@ -128,6 +141,7 @@ pub async fn create_match(
         Ok(info) => (StatusCode::CREATED, Json(info)).into_response(),
         Err(e @ CreateError::BadRequest(_)) => error(StatusCode::BAD_REQUEST, e.message()),
         Err(e @ CreateError::TooManyRemote(_)) => error(StatusCode::TOO_MANY_REQUESTS, e.message()),
+        Err(e @ CreateError::ReadOnly) => error(StatusCode::FORBIDDEN, e.message()),
         Err(e @ CreateError::Internal(_)) => error(StatusCode::INTERNAL_SERVER_ERROR, e.message()),
     }
 }
@@ -153,6 +167,9 @@ pub async fn control_match(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ControlRequest>,
 ) -> Response {
+    if state.read_only {
+        return error(StatusCode::FORBIDDEN, READ_ONLY);
+    }
     let Some(h) = state.get_match(&id) else {
         return error(StatusCode::NOT_FOUND, "match not found");
     };
@@ -220,6 +237,9 @@ pub async fn post_metrics(
     State(state): State<Arc<AppState>>,
     Json(post): Json<MetricsPost>,
 ) -> Response {
+    if state.read_only {
+        return error(StatusCode::FORBIDDEN, READ_ONLY);
+    }
     if let Err(e) = post.validate() {
         return error(StatusCode::BAD_REQUEST, e);
     }
