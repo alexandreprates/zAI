@@ -47,6 +47,9 @@ WINDOW_S = 60.0  # window of the degenerate-pattern flags
 CIRCLE_BOX_M = 12.0  # ... a human that walks 40 m inside a box of this size is circling
 TOUCH_M = 1.5  # a zombie this close for `TOUCH_S` without a catch (contact is at 0.6 m)
 TOUCH_S = 10.0
+CARRIED_CAP = 5  # the state vector stores carried / 5 (crates/zai-sim/src/obs.rs)
+RESPONSE_S = 10.0  # zombies are given this long to move towards a loud noise
+RESPONSE_MIN_M = 15.0  # ... those already this close are not counted
 FLAGS = (
     "human_static",
     "human_circling",
@@ -74,6 +77,9 @@ class Trajectories:
     map_size_m: float
     speed_ratio: float  # zombie speed / human base speed
     zombie_speed_mps: float
+    carried: np.ndarray | None = None  # int16 [T, E]: food packages the human carries
+    pickup_radius_m: float = 100.0
+    door_radius_m: float = 200.0
 
     @property
     def length(self) -> np.ndarray:
@@ -98,7 +104,8 @@ def record(
     seeds = list(venv.current_seeds())
     finished = np.zeros(episodes, dtype=bool)
     outcome = np.zeros(episodes, dtype=np.uint8)
-    rows: dict[str, list[np.ndarray]] = {k: [] for k in ("h", "z", "alive", "in", "door", "act")}
+    keys = ("h", "z", "alive", "in", "door", "act", "carried")
+    rows: dict[str, list[np.ndarray]] = {k: [] for k in keys}
     doors = None
     while not finished.all():
         s = obs.state.astype(np.float32)
@@ -115,6 +122,7 @@ def record(
         rows["h"].append(hb[:, 0, :2] * FAR_M)
         rows["z"].append(zb[:, :n, :2] * FAR_M)
         rows["alive"].append(~finished)
+        rows["carried"].append(np.rint(hb[:, 0, 4] * CARRIED_CAP).astype(np.int16))
         rows["in"].append(np.where(in_house.max(1) > 0.5, in_house.argmax(1), -1).astype(np.int16))
         rows["door"].append(houses[..., [f("front_closed"), f("back_closed")]] > 0.5)
         ha, za = human.act(obs.human_obs, obs.human_mask), zombies.act(obs.zombie_obs)
@@ -142,6 +150,9 @@ def record(
         map_size_m=config["map_size_m"],
         speed_ratio=config["zombie"]["speed_mps"] / config["human"]["base_speed_mps"],
         zombie_speed_mps=config["zombie"]["speed_mps"],
+        carried=np.stack(rows["carried"]),
+        pickup_radius_m=config["noise"]["food_pickup_radius_m"],
+        door_radius_m=config["noise"]["door_close_radius_m"],
     )
 
 
@@ -302,6 +313,30 @@ def analyze(tr: Trajectories) -> dict[str, np.ndarray]:
         out["defensive_close_escape"] = np.where(
             defensive.sum(0) > 0, worked.sum(0) / defensive.sum(0), np.nan
         )
+
+    # Response to loud noises (pickups and door closes): do the zombies in earshot move to
+    # the source? 1 is a straight run at full speed, 0 no approach, negative moving away.
+    loud = np.zeros((t_max, envs))
+    if tr.carried is not None:
+        picked = np.zeros((t_max, envs), dtype=bool)
+        picked[:-1] = moving & (tr.carried[1:] > tr.carried[:-1])
+        loud = np.where(picked, tr.pickup_radius_m, loud)
+    loud = np.where(closes, tr.door_radius_m, loud)
+    horizon_n = max(1, round(RESPONSE_S / dt))
+    response: list[list[float]] = [[] for _ in range(envs)]
+    for t, e in zip(*np.nonzero(loud > 0), strict=True):
+        start, end = t + 1, min(t + 1 + horizon_n, length[e] - 1)
+        if end <= start:
+            continue
+        source = tr.human[start, e]
+        before = np.linalg.norm(tr.zombies[start, e] - source, axis=-1)
+        after = np.linalg.norm(tr.zombies[end, e] - source, axis=-1)
+        heard = (before > RESPONSE_MIN_M) & (before <= loud[t, e])
+        if heard.any():
+            reach = tr.zombie_speed_mps * (end - start) * dt
+            response[e].append(float(np.clip((before - after)[heard] / reach, -1.0, 1.0).mean()))
+    out["noise_events"] = np.array([len(r) for r in response], dtype=np.float64)
+    out["noise_response"] = np.array([np.mean(r) if r else np.nan for r in response])
 
     # Degenerate patterns.
     win = max(1, round(WINDOW_S / dt))

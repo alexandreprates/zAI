@@ -43,6 +43,9 @@ finish() {
   echo "== $run: trajectory analysis"
   compose --profile train run --rm -T trainer \
     python -m arena.trajectory --run-id "$run" >/dev/null
+  echo "== $run: ablations (door mask, mixed team)"
+  compose --profile train run --rm -T trainer \
+    python -m arena.ablations --run-id "$run" >/dev/null
   echo "== $run: run report"
   if [[ -e "$out" ]]; then
     out="docs/reports/$run.generated.md"

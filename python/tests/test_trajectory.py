@@ -117,6 +117,23 @@ def test_flags_catch_degenerate_episodes():
     assert [flags for _, flags in flagged(m)][0][0] in FLAGS
 
 
+def test_noise_response_reads_zombies_running_to_a_pickup():
+    t = 60
+    still = np.tile(np.array([150.0, 150.0]), (t, 1))
+    step = 0.4 * np.arange(t)  # 0.8 m/s at 0.5 s per decision
+    runs_in = np.stack([150.0 + 60.0 - step, np.full(t, 150.0)], axis=1)
+    runs_off = np.stack([150.0 - 60.0 - step, np.full(t, 150.0)], axis=1)
+    idle = np.tile(np.array([150.0, 210.0]), (t, 1))
+    carried = np.zeros((t, 1), dtype=np.int16)
+    carried[5:] = 1  # one pickup, heard within 100 m
+    for zombies, expected in ((runs_in, 1.0), (runs_off, -1.0), (idle, 0.0)):
+        tr = make(still, zombies[:, None, :], OUTCOME_TRUNCATED)
+        tr.carried = carried
+        m = analyze(tr)
+        assert m["noise_events"][0] == 1 and abs(m["noise_response"][0] - expected) < 1e-3
+    assert np.isnan(analyze(make(still, idle[:, None, :], OUTCOME_TRUNCATED))["noise_response"][0])
+
+
 def test_summarize_skips_episodes_without_a_value():
     out = summarize({"x": np.array([1.0, np.nan, 3.0]), "y": np.array([np.nan])})
     assert out["x"]["mean"] == 2.0 and out["x"]["n"] == 2 and out["x"]["lo"] < 2.0 < out["x"]["hi"]

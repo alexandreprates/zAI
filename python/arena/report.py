@@ -244,6 +244,8 @@ def build(run_id: str, league_dir: Path, db: Path) -> dict[str, Any]:
     ]
     trajectory = league_dir / "trajectory.json"
     report["trajectory"] = json.loads(trajectory.read_text()) if trajectory.is_file() else None
+    ablations = league_dir / "ablations.json"
+    report["ablations"] = json.loads(ablations.read_text()) if ablations.is_file() else None
     return report
 
 
@@ -359,6 +361,7 @@ def markdown(r: dict[str, Any]) -> str:
     for key, v in r["tactics"].items():
         lines.append(f"| `{key}` | {fmt(v['baseline'])} | {fmt(v['latest'])} |")
     lines += trajectory_lines(r.get("trajectory"))
+    lines += ablation_lines(r.get("ablations"))
     lines += ["", "## Opponents the learners played (pool)", ""]
     for side in ("human", "zombie"):
         games = ", ".join(
@@ -397,6 +400,36 @@ def trajectory_lines(t: dict[str, Any] | None) -> list[str]:
     for item in [f for f in flagged if f.get("replay")]:
         lines.append(
             f"- replay `{item['replay']}` ({item['zombies']} zombies): {', '.join(item['flags'])}"
+        )
+    return lines
+
+
+def ablation_lines(a: dict[str, Any] | None) -> list[str]:
+    """Door-mask (H3) and mixed-team (Z4) ablations (`arena.ablations`)."""
+    if not a:
+        return ["", "## Ablations", "", "Not run (`python -m arena.ablations`)."]
+    lines = [
+        "",
+        "## Ablations (docs/ARCHITECTURE.md 4.10.2: H3 doors, Z4 mixed team)",
+        "",
+        f"{a['human']} against {a['zombie']}, {a['episodes_per_count']} episodes per zombie "
+        f"count {a['zombie_counts']} and arm, same seeds.",
+        "",
+        "| Arm | Survived | Caught | Starved |",
+        "|---|---|---|---|",
+    ]
+    for name, v in a["arms"].items():
+        lines.append(
+            f"| {name} | {fmt(v['survived'])} | {fmt(v['caught'])} | {fmt(v['starved'])} |"
+        )
+    for key, label in (
+        ("h3_doors", "H3, survival lost without the close-door action"),
+        ("z4_team", "Z4, catches of the full team over the half-scripted team"),
+    ):
+        v = a[key]
+        lines.append(
+            f"- {label}: {v['value']:+.3f} [{v['lo']:+.3f}, {v['hi']:+.3f}], threshold "
+            f"{v['threshold']:.2f}: {'pass' if v['pass'] else 'not met'}."
         )
     return lines
 
