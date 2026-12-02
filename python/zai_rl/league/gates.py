@@ -1,10 +1,16 @@
-"""Curriculum gates of the league (M6.5, docs/ARCHITECTURE.md section 4.8.1).
+"""Curriculum gates of the league (docs/ARCHITECTURE.md sections 4.8.1 and 4.10.3).
 
 A gate is a set of conditions checked after a stage's minimum budget; it passes when every
 condition holds at `consecutive` evaluations in a row. Each condition reports a margin (>= 0
 passes) so the curves show how far a run is from advancing; a condition whose input is missing
-(no arena rating or probe yet) fails with margin NaN. The thresholds are relative to the scripted
-baselines measured at the start of each stage, except where the stage sets absolute minimums.
+(no arena result or probe yet) fails with margin NaN. The anchor thresholds are relative to the
+scripted baselines measured at the start of each stage, except where the stage sets absolute
+minimums.
+
+Against its stage starter (4.10.3) each side must not regress head-to-head and must either show
+progress (points of score or Elo over the starter) or have converged; convergence only counts
+with a small exploitability probe gap, so a probe is needed only for a side that converged
+without progress (`needs_probe`).
 """
 
 import math
@@ -22,8 +28,12 @@ class GateSpec:
     caught_ci_above_baseline: bool = False  # Wilson lower bound above the baseline's upper
     balance: tuple[float, float] = (0.2, 0.8)  # group A zombie score s_z
     forgetting_min: float = 0.55  # each side's score against this stage's old snapshots
-    elo_gain: float | None = 100.0  # latest over the stage starter, intervals apart (None: off)
-    probe_gap_max: float | None = 0.2  # exploitability probe, both sides (None: off)
+    # Against the stage starter, head-to-head against the last opponent snapshots (score):
+    progress: bool = True  # False turns the three conditions below off
+    regression_max: float = 0.03  # the latest may be at most this far below the starter
+    progress_points: float = 0.05  # progress: this much above the starter, or ...
+    progress_elo: float = 50.0  # ... this much Elo above it with the intervals apart
+    probe_gap_max: float = 0.2  # a side that converged without progress needs a probe below this
     consecutive: int = 2
 
 
@@ -39,7 +49,35 @@ class GateInputs:
     forgetting: dict[str, float] = field(default_factory=dict)  # side -> score (NaN: none)
     elo: dict[str, tuple[float, float, float]] = field(default_factory=dict)  # side -> latest
     elo_starter: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+    # side -> latest minus starter, mean score against the last opponent snapshots
+    head_to_head: dict[str, float] = field(default_factory=dict)
+    # side -> its last snapshots score the same against those opponents (within noise)
+    converged: dict[str, bool] = field(default_factory=dict)
     probe_gap: dict[str, float] = field(default_factory=dict)
+
+
+def progress_margin(spec: GateSpec, x: GateInputs, side: str) -> float:
+    """Margin of the progress condition: by points of score or by Elo, whichever is larger."""
+    by_points = x.head_to_head.get(side, math.nan) - spec.progress_points
+    by_elo = math.nan
+    if side in x.elo and side in x.elo_starter:
+        (e, lo_e, _), (s, _, hi_s) = x.elo[side], x.elo_starter[side]
+        by_elo = min(e - s - spec.progress_elo, lo_e - hi_s)
+    finite = [m for m in (by_points, by_elo) if math.isfinite(m)]
+    return max(finite) if finite else math.nan
+
+
+def needs_probe(spec: GateSpec, x: GateInputs) -> list[str]:
+    """Sides whose only way through the gate is convergence plus a probe they do not have."""
+    if not spec.progress:
+        return []
+    return [
+        side
+        for side in ("human", "zombie")
+        if progress_margin(spec, x, side) < 0
+        and x.converged.get(side, False)
+        and not math.isfinite(x.probe_gap.get(side, math.nan))
+    ]
 
 
 def margins(spec: GateSpec, x: GateInputs) -> dict[str, float]:
@@ -61,15 +99,14 @@ def margins(spec: GateSpec, x: GateInputs) -> dict[str, float]:
         f = x.forgetting.get(side, math.nan)
         # No old snapshots yet: nothing to forget.
         out[f"forgetting_{side}"] = f - spec.forgetting_min if math.isfinite(f) else 1.0
-        if spec.elo_gain is not None:
-            if side in x.elo and side in x.elo_starter:
-                (e, lo_e, _), (s, _, hi_s) = x.elo[side], x.elo_starter[side]
-                out[f"elo_{side}"] = min(e - s - spec.elo_gain, lo_e - hi_s)
-            else:
-                out[f"elo_{side}"] = math.nan
-        if spec.probe_gap_max is not None:
-            g = x.probe_gap.get(side, math.nan)
-            out[f"probe_{side}"] = spec.probe_gap_max - g if math.isfinite(g) else math.nan
+        if spec.progress:
+            h2h = x.head_to_head.get(side, math.nan)
+            out[f"regression_{side}"] = h2h + spec.regression_max
+            margin = progress_margin(spec, x, side)
+            if margin < 0 and x.converged.get(side, False):
+                # Converged without progress: the probe decides (NaN while there is none).
+                margin = spec.probe_gap_max - x.probe_gap.get(side, math.nan)
+            out[f"progress_{side}"] = margin
     return out
 
 

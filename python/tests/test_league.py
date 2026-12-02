@@ -227,6 +227,72 @@ def test_tiny_league_trains_snapshots_and_resumes(tiny_cfg, tmp_path, monkeypatc
     assert state2["pool"]["snapshots"]["zombie"] >= state["pool"]["snapshots"]["zombie"]
 
 
+def test_a_gate_that_needs_probes_exits_and_passes_after_them(tiny_cfg, tmp_path, monkeypatch):
+    env_path = tmp_path / "env.yaml"
+    env_path.write_text(yaml.safe_dump(tiny_cfg))
+    cfg = {
+        "num_envs": 8,
+        "zombie_counts": [2],
+        "total_steps": 20 * 16 * 8,
+        "num_threads": 1,
+        "device": "cpu",
+        "eval_every": 0,
+        "gate_every": 2,
+        "gate_episodes": 2,
+        "checkpoint_every": 100,
+        "probe_exit": True,
+        "stages": [
+            {
+                "name": "a",
+                "env_config": str(env_path),
+                "zombie_counts": [2],
+                "min_steps": 0,
+                "max_steps": 20 * 16 * 8,
+                "gate": {"balance": [0.0, 1.0], "forgetting_min": 0.0, "consecutive": 1},
+            }
+        ],
+        "league": {"guard_window": 1, "snapshot_every_steps": 10**9},
+        "human": {"rollout": 16, "bptt": 8, "minibatches": 2, "epochs": 1, "hidden": 16},
+        "zombie": {"rollout": 16, "bptt": 8, "minibatches": 2, "epochs": 1, "hidden": 16},
+    }
+    cfg_path = tmp_path / "league.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    monkeypatch.setenv("ZAI_CHECKPOINT_DIR", str(tmp_path / "ckpt"))
+    monkeypatch.setenv("ZAI_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("ZAI_DATA_DIR", raising=False)
+    monkeypatch.delenv("ZAI_SERVER_URL", raising=False)
+    # The arena says: the human progressed, the zombies converged without progress.
+    monkeypatch.setattr(
+        train_league.League,
+        "read_arena",
+        lambda self: {
+            "elo": {},
+            "elo_starter": {},
+            "head_to_head": {"human": 0.1, "zombie": 0.0},
+            "converged": {"human": False, "zombie": True},
+        },
+    )
+    monkeypatch.setattr(sys, "argv", ["league", "--config", str(cfg_path), "--run-id", "pr"])
+    with pytest.raises(SystemExit) as stop:
+        main()
+    assert stop.value.code == train_league.PROBE_EXIT
+    league_dir = tmp_path / "ckpt" / "league" / "pr"
+    state = torch.load(league_dir / "league.pt", weights_only=False)
+    assert state["iteration"] == 2 and state["stopped"] is None
+    # The probes ran: a small gap lets the converged side through.
+    row = {"side": "zombie", "league_steps": state["steps"], "gap": 0.05}
+    (league_dir / "probes.jsonl").write_text(json.dumps(row) + "\n")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["league", "--config", str(cfg_path), "--run-id", "pr"]
+        + ["--resume", str(league_dir / "league.pt")],
+    )
+    main()
+    state = torch.load(league_dir / "league.pt", weights_only=False)
+    assert state["stopped"] == "passed" and state["iteration"] == 4
+
+
 def test_an_interrupt_saves_the_state_and_exits_for_a_resume(tiny_cfg, tmp_path, monkeypatch):
     env_path = tmp_path / "env.yaml"
     env_path.write_text(yaml.safe_dump(tiny_cfg))
@@ -307,8 +373,7 @@ def test_gate_margins_follow_the_baselines_and_skip_disabled_conditions():
         caught_times_baseline=3,
         caught_over_baseline=0.15,
         caught_ci_above_baseline=True,
-        elo_gain=None,
-        probe_gap_max=0.2,
+        progress=False,
         consecutive=2,
     )
     x = GateInputs(
@@ -320,18 +385,60 @@ def test_gate_margins_follow_the_baselines_and_skip_disabled_conditions():
         baseline_caught_hi=0.06,
         s_z=0.5,
         forgetting={"human": 0.6, "zombie": math.nan},
-        probe_gap={"human": 0.1},
     )
     m = margins(spec, x)
     assert abs(m["survived"] - (0.75 - 0.72)) < 1e-9
     assert abs(m["caught"] - (0.20 - 0.193)) < 1e-9
-    assert "elo_human" not in m
-    assert math.isnan(m["probe_zombie"]), "missing probe fails"
+    assert "progress_human" not in m and "regression_zombie" not in m
     t = GateTracker(spec)
-    assert not t.update(x) and "probe_zombie" in t.failing()
-    x.probe_gap["zombie"] = 0.05
     assert not t.update(x)  # first passing evaluation
     assert t.update(x) and t.scalars()["gate/passed"] == 1.0
+
+
+def test_gate_against_the_stage_starter_progress_or_convergence_with_a_probe():
+    import math
+
+    from zai_rl.league.gates import GateInputs, GateSpec, margins, needs_probe, passes
+
+    spec = GateSpec()
+
+    def inputs(**kw):
+        base = dict(
+            survived=1.0,
+            caught=1.0,
+            caught_lo=1.0,
+            baseline_survived=0.0,
+            baseline_caught=0.0,
+            baseline_caught_hi=0.0,
+            s_z=0.5,
+        )
+        return GateInputs(**{**base, **kw})
+
+    # Progress by points on one side, by Elo with the intervals apart on the other.
+    x = inputs(
+        head_to_head={"human": 0.08, "zombie": 0.01},
+        elo={"zombie": (1460.0, 1440.0, 1480.0)},
+        elo_starter={"zombie": (1400.0, 1380.0, 1420.0)},
+    )
+    m = margins(spec, x)
+    assert abs(m["progress_human"] - 0.03) < 1e-9 and abs(m["progress_zombie"] - 10.0) < 1e-9
+    assert passes(m) and needs_probe(spec, x) == []
+    # Overlapping Elo intervals are not progress.
+    x.elo_starter["zombie"] = (1400.0, 1380.0, 1450.0)
+    assert margins(spec, x)["progress_zombie"] < 0 and not passes(margins(spec, x))
+    # More than 3 points below the starter is a regression, whatever else holds.
+    x = inputs(head_to_head={"human": 0.08, "zombie": -0.05})
+    assert margins(spec, x)["regression_zombie"] < 0
+    # Converged without progress: the probe decides, and is asked for while missing.
+    x = inputs(head_to_head={"human": 0.08, "zombie": 0.0}, converged={"zombie": True})
+    assert needs_probe(spec, x) == ["zombie"] and math.isnan(margins(spec, x)["progress_zombie"])
+    x.probe_gap["zombie"] = 0.05
+    assert needs_probe(spec, x) == [] and passes(margins(spec, x))
+    x.probe_gap["zombie"] = 0.3
+    assert not passes(margins(spec, x)), "an exploitable plateau does not pass"
+    # No arena result yet: nothing passes and no probe is asked for.
+    x = inputs()
+    assert not passes(margins(spec, x)) and needs_probe(spec, x) == []
 
 
 def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path, monkeypatch):
@@ -343,8 +450,7 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
     open_gate = {
         "balance": [0.0, 1.0],
         "forgetting_min": 0.0,
-        "elo_gain": None,
-        "probe_gap_max": None,
+        "progress": False,
         "consecutive": 1,
     }
     cfg = {

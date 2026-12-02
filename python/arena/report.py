@@ -124,6 +124,25 @@ def head_to_head(
     return {"rows": rows, "mean_gain": gain}
 
 
+def converged(
+    cells: dict[tuple[str, str], dict[str, Any]], side: str, snaps: list[str], foes: list[str]
+) -> bool:
+    """Whether the snapshots `snaps` of a side score the same against `foes`: every mean score
+    lies inside every other's 95% interval (normal approximation on the pooled episodes).
+    False with fewer than three snapshots or a missing cell (4.10.3)."""
+    if len(snaps) < 3 or not foes:
+        return False
+    stats = []
+    for snap in snaps:
+        rows = [cells.get((snap, foe) if side == "human" else (foe, snap)) for foe in foes]
+        if any(row is None for row in rows):
+            return False
+        mean = statistics.fmean(score(row, side) for row in rows)
+        episodes = sum(row["episodes"] for row in rows)
+        stats.append((mean, 1.96 * (mean * (1 - mean) / episodes) ** 0.5))
+    return all(abs(a - b) <= half for a, half in stats for b, _ in stats)
+
+
 def build(run_id: str, league_dir: Path, db: Path) -> dict[str, Any]:
     pool = json.loads((league_dir / "pool.json").read_text())
     arena = json.loads((league_dir / "arena.json").read_text())
@@ -169,6 +188,7 @@ def build(run_id: str, league_dir: Path, db: Path) -> dict[str, Any]:
                 max(e["elo"] for e in last3) - min(e["elo"] for e in last3) if last3 else None
             ),
             "head_to_head": head_to_head(cells, side, latest, starter, foes),
+            "converged_last3": converged(cells, side, snaps[-3:], foes),
             "anchor": {
                 "rate": rate,
                 "latest": anchor and anchor[rate],
@@ -266,6 +286,10 @@ def markdown(r: dict[str, Any]) -> str:
         ),
     )
     both("Elo spread of the last 3 snapshots", lambda s: fmt(s["elo_spread_last3"], 0))
+    both(
+        "Last 3 snapshots score the same against those opponents (converged)",
+        lambda s: "yes" if s["converged_last3"] else "no",
+    )
     both(
         "Anchor vs the scripted opponent (scripted baseline)",
         lambda s: (

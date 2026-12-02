@@ -29,9 +29,11 @@ seeds:
 gate_every: 40
 gate_episodes: 128
 # The probes train in a second process on the same GPU; next to the 6/9/12 league (~10 GB) they
-# do not fit a 12 GB card, so they are off here and run by hand (`make probe-gpu`) while the
-# trainer is stopped. The gate's probe condition then stays unmet until a probe is recorded.
+# do not fit a 12 GB card. Instead of running inline, a gate that needs them (a side that
+# converged without progress, docs/ARCHITECTURE.md 4.10.3) makes the trainer save and exit with
+# status 76; `make experiment` then runs the probes alone on the GPU and resumes the league.
 probe_at_gates: false
+probe_exit: true
 probe_steps: 10000000
 probe_every_steps: 0
 stages:
@@ -45,7 +47,6 @@ stages:
       caught_min: 0.8
       balance: [0.2, 0.8]
       forgetting_min: 0.55
-      elo_gain: 100
       probe_gap_max: 0.2
   - name: s0
     env_config: configs/env/s0.yaml
@@ -60,7 +61,6 @@ stages:
       caught_ci_above_baseline: true
       balance: [0.2, 0.8]
       forgetting_min: 0.55
-      elo_gain: 100
       probe_gap_max: 0.2
   # S1 -> S2 is reported, not required for M6 (4.8.8): the run ends at S1's maximum budget.
   # S1 is the verdict map (docs/ARCHITECTURE.md 4.10, user decision of 2026-12-02): 300 m with
@@ -80,7 +80,6 @@ stages:
       caught_ci_above_baseline: true
       balance: [0.25, 0.75]
       forgetting_min: 0.55
-      elo_gain: 100
       probe_gap_max: 0.2
 eval_every: 20
 eval_episodes: 128

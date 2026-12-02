@@ -39,6 +39,7 @@ import yaml
 
 from arena.export_model import export_training_model
 from arena.export_replays import record_training_replays, training_replay_dir
+from arena.report import converged, head_to_head, snapshots
 from arena.tactics import tactic_metrics
 from zai_env.config import load_config
 from zai_env.layout import OBS_VERSION
@@ -49,7 +50,7 @@ from .algos.mappo_zombie import MAPPOConfig, ZombieMAPPO, ZombieRollout
 from .algos.ppo_human import HumanPPO, HumanRollout, PPOConfig
 from .bots import ScriptedHuman, ScriptedZombies
 from .envs import MatchTrainingEnv, league_groups
-from .league.gates import GateInputs, GateSpec, GateTracker, margins, passes
+from .league.gates import GateInputs, GateSpec, GateTracker, margins, needs_probe, passes
 from .league.pool import Entry, Pool, other
 from .league.slots import OpponentSlots
 from .metrics import MetricsLogger
@@ -101,6 +102,9 @@ class Seed:
 
 # Exit status of a league that saved its state on SIGTERM / SIGINT (EX_TEMPFAIL): resume it.
 INTERRUPTED_EXIT = 75
+# Exit status of a league that saved its state because a gate needs the exploitability probes
+# and they do not fit the GPU next to it (`probe_exit`): run `arena.probe`, then resume.
+PROBE_EXIT = 76
 
 
 @dataclass
@@ -158,6 +162,9 @@ class LeagueConfig:
     # the latest probe of the stage is younger than `probe_max_age_steps`.
     probe_at_gates: bool = False
     probe_max_age_steps: int = 50_000_000
+    # Instead of running the probes inline (`probe_at_gates`), save and exit with `PROBE_EXIT`
+    # when a gate needs them: for GPUs that cannot hold the league and a probe together.
+    probe_exit: bool = False
     probe_steps: int = 10_000_000
     probe_every_steps: int = 0  # also every this many env steps (0: off)
     forgetting_age_steps: int = 40_000_000
@@ -323,6 +330,7 @@ class League:
         # `INTERRUPTED_EXIT`, to be continued with `--resume`.
         self.interrupt = threading.Event()
         self.interrupted = False
+        self.probe_requested = False
         self.tracker: GateTracker | None = None
         self._build_stage()
 
@@ -640,28 +648,43 @@ class League:
         return self.read_probes()
 
     def read_probes(self) -> dict[str, float]:
-        """Latest probe gap per side since this stage started."""
+        """Latest probe gap per side of this stage, not older than `probe_max_age_steps`."""
         out: dict[str, float] = {}
         path = self.dir / "probes.jsonl"
+        oldest = max(self.stage_start, self.steps - self.cfg.probe_max_age_steps)
         if path.is_file():
             for line in path.read_text().splitlines():
                 r = json.loads(line)
-                if r["league_steps"] >= self.stage_start:
+                if r["league_steps"] >= oldest:
                     out[r["side"]] = r["gap"]
         return out
 
-    def read_elo(self) -> tuple[dict[str, tuple], dict[str, tuple]]:
-        """`(latest, starter)` Elo `(rating, lo, hi)` per side from this stage's arena report."""
+    def read_arena(self) -> dict[str, dict]:
+        """From this stage's arena report, per side: the latest and the starter's Elo
+        `(rating, lo, hi)`, the head-to-head gain over the starter against the last opponent
+        snapshots and whether the last three snapshots converged (4.10.3). Empty without a
+        report of this stage."""
+        out: dict[str, dict] = {"elo": {}, "elo_starter": {}, "head_to_head": {}, "converged": {}}
         try:
             arena = json.loads((self.dir / "arena.json").read_text())
         except (FileNotFoundError, json.JSONDecodeError):
-            return {}, {}
+            return out
         if arena.get("stage") != self.stage.name:
-            return {}, {}
+            return out
         by_id = {e["id"]: (e["elo"], e["elo_lo"], e["elo_hi"]) for e in arena["entries"]}
-        latest = {s: by_id[i] for s, i in arena["latest"].items() if i in by_id}
-        starter = {s: by_id[i] for s, i in self.starters.items() if i in by_id}
-        return latest, starter
+        cells = {(c["human"], c["zombie"]): c for c in arena["crossplay"]}
+        for side in ("human", "zombie"):
+            latest, starter = arena["latest"].get(side), self.starters.get(side)
+            if latest in by_id:
+                out["elo"][side] = by_id[latest]
+            if starter in by_id:
+                out["elo_starter"][side] = by_id[starter]
+            foes = snapshots(arena, other(side))[-3:]
+            gain = head_to_head(cells, side, latest, starter, foes)["mean_gain"]
+            if gain is not None:
+                out["head_to_head"][side] = gain
+            out["converged"][side] = converged(cells, side, snapshots(arena, side)[-3:], foes)
+        return out
 
     def forgetting(self) -> dict[str, float]:
         """Each learner's training score against this stage's snapshots older than 40 M steps."""
@@ -682,7 +705,6 @@ class League:
         when every other condition passes (they take about 20 min per side)."""
         assert self.tracker is not None
         anchors = self.anchors(self.cfg.gate_episodes)
-        elo, elo_starter = self.read_elo()
         x = GateInputs(
             survived=anchors["anchor/survived"],
             caught=anchors["anchor/caught"],
@@ -692,17 +714,24 @@ class League:
             baseline_caught_hi=self.baseline["caught_hi"],
             s_z=self.last_s_z,
             forgetting=self.forgetting(),
-            elo=elo,
-            elo_starter=elo_starter,
             probe_gap=self.read_probes(),
+            **self.read_arena(),
         )
-        m = margins(self.tracker.spec, x)
-        others_pass = passes({k: v for k, v in m.items() if not k.startswith("probe_")})
-        stale = self.last_probe < self.stage_start or (
-            self.steps - self.last_probe >= self.cfg.probe_max_age_steps
-        )
-        if self.cfg.probe_at_gates and others_pass and stale:
-            x.probe_gap = self.run_probes()
+        spec = self.tracker.spec
+        wanted = needs_probe(spec, x)
+        if wanted:
+            rest = {
+                k: v
+                for k, v in margins(spec, x).items()
+                if k not in {f"progress_{side}" for side in wanted}
+            }
+            if passes(rest) and self.cfg.probe_at_gates:
+                x.probe_gap = self.run_probes()
+            elif passes(rest) and self.cfg.probe_exit:
+                # Leave the streak as it is; the gate is checked again after the probes.
+                self.probe_requested = True
+                log.info("gate %s: probes needed for %s", self.stage.name, wanted)
+                return anchors
         self.tracker.update(x)
         log.info(
             "gate %s: streak %d, failing %s",
@@ -732,6 +761,8 @@ class League:
             if outcome == "interrupted":
                 self.interrupted = True
                 break
+            if outcome == "probe":
+                break
             if outcome == "passed" and self.stage_index + 1 < len(self.cfg.stage_list()):
                 self.advance()
                 self.save()
@@ -752,7 +783,11 @@ class League:
             "done: %d steps in %.0f s (%s)",
             self.steps,
             time.time() - started,
-            "interrupted, state saved" if self.interrupted else self.stopped or "budget reached",
+            "interrupted, state saved"
+            if self.interrupted
+            else "probes needed, state saved"
+            if self.probe_requested
+            else self.stopped or "budget reached",
         )
 
     def train_stage(self, hlog: MetricsLogger, zlog: MetricsLogger) -> str:
@@ -980,6 +1015,10 @@ class League:
             if passed:
                 log.info("stage %s: gate passed at %d steps", st.name, self.steps)
                 return "passed"
+            if self.probe_requested:
+                if not saved:
+                    self.save()
+                return "probe"
             if self.interrupt.is_set():
                 if not saved:
                     self.save()
@@ -1053,6 +1092,8 @@ def main() -> None:
     league.run()
     if league.interrupted:
         sys.exit(INTERRUPTED_EXIT)
+    if league.probe_requested:
+        sys.exit(PROBE_EXIT)
 
 
 if __name__ == "__main__":

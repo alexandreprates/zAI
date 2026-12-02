@@ -13,6 +13,7 @@ set -euo pipefail
 unset DOCKER_DEFAULT_PLATFORM
 
 INTERRUPTED=75
+PROBES=76  # the trainer saved and exited because a gate needs the probes
 STOP_GRACE_S=300
 
 usage() {
@@ -99,11 +100,20 @@ case "$command" in
     compose --profile train run -d --rm --name "zai-arena-$run" trainer \
       python -m arena.league --run-id "$run" --device cpu >/dev/null
     echo "== $run: trainer (container zai-train-$run, log $log)"
-    set +e
-    compose --profile train run --rm -T --name "zai-train-$run" trainer \
-      python -m zai_rl.train_league "${args[@]}" 2>&1 | tee -a "$log"
-    status="${PIPESTATUS[0]}"
-    set -e
+    while true; do
+      set +e
+      compose --profile train run --rm -T --name "zai-train-$run" trainer \
+        python -m zai_rl.train_league "${args[@]}" 2>&1 | tee -a "$log"
+      status="${PIPESTATUS[0]}"
+      set -e
+      [[ "$status" == "$PROBES" ]] || break
+      # A gate needs the exploitability probes: run them alone on the GPU, then resume.
+      echo "== $run: exploitability probes"
+      compose --profile train run --rm -T --name "zai-train-$run" trainer \
+        python -m arena.probe --run-id "$run" --side both 2>&1 | tee -a "$log"
+      [[ "$resume" == 1 ]] || args+=(--resume "/checkpoints/league/$run/league.pt")
+      resume=1
+    done
     stop_arena "$run"
     if [[ "$status" == "$INTERRUPTED" ]]; then
       echo "== $run: interrupted, state saved; continue with the same command plus --resume"

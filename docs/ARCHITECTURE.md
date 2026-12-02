@@ -1017,7 +1017,7 @@ A second training seed is required when a verdict passes a gate or changes a def
 
 #### 4.10.8 To build
 
-None of this exists yet; the order follows what the next gate needs.
+The order follows what the next gate needs. Built on 2026-12-02: items 1 and 2 (`gates.py` with `needs_probe`, `probe_exit` and status 76 in `train_league.py`, the probe-and-resume loop in `scripts/experiment.sh`, SIGTERM save-and-exit with status 75) and item 7 (`python/arena/trajectory.py`, in the run report).
 
 1. **Gate change:** `python/zai_rl/league/gates.py` (`GateSpec`, `GateTracker`) and the `gate:` blocks of `configs/train/league_m6_gpu.yaml` (`elo_gain: 100`, `probe_gap_max`) implement 4.10.3 instead of the +100 Elo row, with `gate/*` margins for the new conditions.
 2. **Sequential-probe orchestration:** a small script that waits for the trainer's checkpoint-and-exit at a gate check, runs both probes (`arena.probe`), and restarts the league with `--resume`. The same checkpoint-and-exit path serves the interruptions of 4.10.5.

@@ -1,7 +1,7 @@
 import json
 import sqlite3
 
-from arena.report import build, head_to_head, markdown, series_stats, timeline
+from arena.report import build, converged, head_to_head, markdown, series_stats, timeline
 
 
 def entry(eid, side, source, steps, elo):
@@ -113,6 +113,17 @@ def test_head_to_head_uses_each_sides_score():
         ["z1"],
     )
     assert abs(human["mean_gain"] - 0.3) < 1e-9
+
+
+def test_converged_needs_three_snapshots_inside_each_others_intervals():
+    def cells(scores):
+        return {(f"h{i}", "z1"): cell(f"h{i}", "z1", 1.0 - s) for i, s in enumerate(scores)}
+
+    snaps = ["h0", "h1", "h2"]
+    assert converged(cells([0.50, 0.52, 0.51]), "human", snaps, ["z1"])
+    assert not converged(cells([0.50, 0.52, 0.65]), "human", snaps, ["z1"])
+    assert not converged(cells([0.50, 0.52]), "human", snaps, ["z1"]), "a cell is missing"
+    assert not converged(cells([0.50, 0.51, 0.52]), "human", snaps[:2], ["z1"])
 
 
 def test_report_of_a_small_league(tmp_path):
