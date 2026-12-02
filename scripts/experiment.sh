@@ -3,7 +3,7 @@
 # report and the push to the Hugging Face Hub. Run from the repository root (`make experiment`).
 #
 #   scripts/experiment.sh run --run-id ID --config configs/train/<file>.yaml \
-#       [--total-steps N] [--seed N] [--hold-stage] [--resume] [--no-push] [--cpu]
+#       [--total-steps N] [--seed N] [--hold-stage] [--resume] [--no-push] [--train-only] [--cpu]
 #   scripts/experiment.sh stop ID      # save the state and stop (resume later with --resume)
 #   scripts/experiment.sh finish ID    # final arena round, report and push of a finished run
 #
@@ -68,7 +68,7 @@ case "$command" in
     finish "$1" 1
     ;;
   run)
-    run="" config="" steps="" resume=0 push=1 extra=()
+    run="" config="" steps="" resume=0 push=1 train_only=0 extra=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --run-id) run="$2"; shift 2 ;;
@@ -78,6 +78,7 @@ case "$command" in
         --hold-stage) extra+=(--hold-stage); shift ;;
         --resume) resume=1; shift ;;
         --no-push) push=0; shift ;;
+        --train-only) train_only=1; shift ;;  # no arena, report or push (measurements)
         --cpu) export ZAI_CPU=1; shift ;;
         *) usage ;;
       esac
@@ -95,10 +96,12 @@ case "$command" in
     echo "== $run: server and images"
     compose up -d --build server
     compose --profile train build trainer
-    echo "== $run: arena (container zai-arena-$run)"
-    stop_arena "$run"
-    compose --profile train run -d --rm --name "zai-arena-$run" trainer \
-      python -m arena.league --run-id "$run" --device cpu >/dev/null
+    if [[ "$train_only" == 0 ]]; then
+      echo "== $run: arena (container zai-arena-$run)"
+      stop_arena "$run"
+      compose --profile train run -d --rm --name "zai-arena-$run" trainer \
+        python -m arena.league --run-id "$run" --device cpu >/dev/null
+    fi
     echo "== $run: trainer (container zai-train-$run, log $log)"
     while true; do
       set +e
@@ -123,7 +126,7 @@ case "$command" in
       echo "== $run: trainer failed with status $status (see $log)" >&2
       exit "$status"
     fi
-    finish "$run" "$push"
+    [[ "$train_only" == 1 ]] || finish "$run" "$push"
     echo "== $run: done"
     ;;
   *) usage ;;

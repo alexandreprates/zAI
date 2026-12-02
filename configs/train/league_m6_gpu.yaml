@@ -14,7 +14,7 @@ env_config: configs/env/s0_small_surround.yaml
 zombie_counts: [6, 9, 12]
 stage: s0_small
 num_envs: 1024
-total_steps: 1300000000
+total_steps: 1400000000
 seed: 0
 num_threads: 20
 torch_threads: 4
@@ -62,7 +62,6 @@ stages:
       balance: [0.2, 0.8]
       forgetting_min: 0.55
       probe_gap_max: 0.2
-  # S1 -> S2 is reported, not required for M6 (4.8.8): the run ends at S1's maximum budget.
   # S1 is the verdict map (docs/ARCHITECTURE.md 4.10, user decision of 2026-12-02): 300 m with
   # 8/12/16 zombies in 768 matches, which keeps about the 6.9 k zombie agents of the s0_small
   # stage (1024 matches would need an estimated 13 GB on the 12 GB card).
@@ -81,6 +80,16 @@ stages:
       balance: [0.25, 0.75]
       forgetting_min: 0.55
       probe_gap_max: 0.2
+  # Last phase: S1 with every shaping term at 0 (configs/env/s1_noshaping.yaml), entered when the
+  # S1 gate passes. The final verdict of 4.10.2 judges the snapshots of this stage, which has no
+  # gate and ends at its budget. A hard switch, not an anneal: the learners keep their weights
+  # and value normalization, the pool restarts from the S1 finals.
+  - name: s1_verdict
+    env_config: configs/env/s1_noshaping.yaml
+    zombie_counts: [8, 12, 16]
+    num_envs: 768
+    min_steps: 100000000
+    max_steps: 100000000
 eval_every: 20
 eval_episodes: 128
 checkpoint_every: 20
