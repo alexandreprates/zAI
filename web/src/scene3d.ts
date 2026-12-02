@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { easeFear, fearLevel } from "./fear";
 import { headingYaw, lerpYaw, verticalFov, visibility } from "./firstperson";
 import type { InitFrame, SnapshotFrame } from "./types";
 
@@ -63,6 +64,16 @@ interface Character {
   body: THREE.Group;
   /** Drawn translucent (first-person x-ray of an unseen zombie). */
   ghost?: boolean;
+  /** The human's face parts that change with fear. */
+  face?: HumanFace;
+}
+
+interface HumanFace {
+  eyes: THREE.Mesh[];
+  pupils: THREE.Mesh[];
+  /** Left then right, as `eyes`. */
+  brows: THREE.Mesh[];
+  mouth: THREE.Mesh;
 }
 
 const ground = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
@@ -85,6 +96,9 @@ export class Scene3D {
   private doorMeshes: { closed: THREE.Mesh; open: THREE.Mesh }[][] = [];
   private food: THREE.InstancedMesh;
   private human: Character;
+  /** Eased fear of the human, in [0, 1] (`fear.ts`). */
+  private fear = 0;
+  private fearAt = 0;
   private vision = new THREE.Group();
   private zombies: Character[] = [];
   private zombieLayer = new THREE.Group();
@@ -467,25 +481,61 @@ export class Scene3D {
     trunk.position.y = r + (r * 1.3) / 2;
     trunk.castShadow = true;
     body.add(trunk);
+    const face = zombie ? undefined : this.humanFace(body, r);
     if (zombie) this.zombieFace(body, r);
-    else this.humanFace(body, r);
     root.add(body);
-    return { root, body };
+    return { root, body, face };
   }
 
-  private humanFace(body: THREE.Group, r: number): void {
+  private humanFace(body: THREE.Group, r: number): HumanFace {
     const eyeGeo = new THREE.SphereGeometry(r * 0.26, 12, 8);
     const pupilGeo = new THREE.SphereGeometry(r * 0.13, 10, 6);
     const eyeMat = new THREE.MeshStandardMaterial({ color: COLORS.eye, roughness: 0.3 });
     const pupilMat = new THREE.MeshBasicMaterial({ color: COLORS.pupil });
+    const browGeo = new THREE.BoxGeometry(r * 0.1, r * 0.08, r * 0.42);
+    const face: HumanFace = {
+      eyes: [],
+      pupils: [],
+      brows: [],
+      mouth: new THREE.Mesh(
+        new THREE.SphereGeometry(r * 0.2, 12, 8),
+        new THREE.MeshBasicMaterial({ color: COLORS.mouth }),
+      ),
+    };
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
       eye.position.set(r * 0.82, r * 2.05, side * r * 0.36);
       const pupil = new THREE.Mesh(pupilGeo, pupilMat);
       pupil.position.set(r * 0.2, 0, 0);
       eye.add(pupil);
-      body.add(eye);
+      // Brows and mouth appear only with fear (`setFear`).
+      const brow = new THREE.Mesh(browGeo, pupilMat);
+      brow.position.set(r * 0.9, r * 2.4, side * r * 0.36);
+      body.add(eye, brow);
+      face.eyes.push(eye);
+      face.pupils.push(pupil);
+      face.brows.push(brow);
     }
+    face.mouth.position.set(r * 0.95, r * 1.5, 0);
+    body.add(face.mouth);
+    this.setFear(face, r, 0);
+    return face;
+  }
+
+  /** Scared face, `fear` in [0, 1]: wide eyes with small pupils, raised brows slanting up
+   * towards the middle and an open mouth. */
+  private setFear(face: HumanFace, r: number, fear: number): void {
+    const shown = fear > 0.02;
+    face.eyes.forEach((eye) => eye.scale.setScalar(1 + 0.4 * fear));
+    face.pupils.forEach((pupil) => pupil.scale.setScalar(1 - 0.45 * fear));
+    face.brows.forEach((brow, k) => {
+      const side = k === 0 ? -1 : 1;
+      brow.visible = shown;
+      brow.position.y = r * (2.4 + 0.12 * fear);
+      brow.rotation.x = side * 0.55 * fear;
+    });
+    face.mouth.visible = shown;
+    face.mouth.scale.set(0.5, 0.3 + 0.9 * fear, 0.5 + 0.5 * fear);
   }
 
   private zombieFace(body: THREE.Group, r: number): void {
@@ -647,6 +697,11 @@ export class Scene3D {
     const dead = curr.outcome === "caught" || curr.outcome === "starved";
     const fall = dead && this.endedAt > 0 ? Math.min(1, (now - this.endedAt) / FALL_MS) : 0;
     this.human.body.rotation.x = fall * (Math.PI / 2);
+    // Cosmetic: the human looks scared, and trembles, while a zombie is close.
+    this.fear = easeFear(this.fear, dead ? 0 : fearLevel(c, curr.zombies), now - this.fearAt);
+    this.fearAt = now;
+    if (this.human.face) this.setFear(this.human.face, 0.3, this.fear);
+    this.human.body.position.z = curr.paused ? 0 : Math.sin(now / 28) * 0.012 * this.fear;
     this.vision.position.copy(ground(hx, hy));
     this.vision.rotation.y = Math.atan2(c.hy, c.hx);
     const first = this.mode === "first";

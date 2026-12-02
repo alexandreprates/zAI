@@ -1,5 +1,6 @@
 import { Application, Container, Graphics } from "pixi.js";
 
+import { fearLevel } from "./fear";
 import type { InitFrame, SnapshotFrame } from "./types";
 
 const COLORS = {
@@ -10,6 +11,7 @@ const COLORS = {
   doorOpen: 0x3ecf8e,
   doorClosed: 0xe5484d,
   food: 0xf5c451,
+  fear: 0xffffff,
   human: 0x4ea8ff,
   vision: 0x4ea8ff,
   zombie: 0xe5484d,
@@ -166,6 +168,14 @@ export class TopDown {
     }
     const er = Math.max(3, this.init.config.entity_radius_m * this.scale * 2);
     g.circle(hx, hy, er).fill(COLORS.human);
+    // Cosmetic: an exclamation mark over the human while a zombie is close (`fear.ts`).
+    const over = this.curr.outcome === "caught" || this.curr.outcome === "starved";
+    const fear = over ? 0 : fearLevel(c, this.curr.zombies);
+    if (fear > 0) {
+      const top = hy - er - 12;
+      g.roundRect(hx - 1.5, top, 3, 7, 1.5).circle(hx, top + 10, 1.6);
+      g.fill({ color: COLORS.fear, alpha: 0.35 + 0.65 * fear });
+    }
 
     // Zombies; the ones the human sees get an outline.
     const at = (i: number): [number, number] => {
