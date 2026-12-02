@@ -30,3 +30,18 @@ The trainer measures its own baselines at the start of each stage with fewer epi
 Notes: the scripted human starves in 37-50% of the S1 episodes, so its survival is a weak
 reference there; on every stage the scripted zombies catch little (7-22%), as before the rule
 changes.
+
+## S1 on the 100 m default game (added 2026-12-02)
+
+The user set the default game, and with it stage S1, to 100 x 100 m (4 houses, 50 food, 5 min)
+after the tables above were measured; the 300 m rows no longer describe S1. Same method
+(`configs/env/s1.yaml`, 512 episodes per zombie count, seed 777, CPU):
+
+| Stage | Map | Zombies | Survived | Caught | Starved | Mean length |
+|---|---|---|---|---|---|---|
+| `s1` | 100 m | 8 | 0.586 | 0.160 | 0.254 | 256 s |
+| `s1` | 100 m | 12 | 0.479 | 0.150 | 0.371 | 239 s |
+| `s1` | 100 m | 16 | 0.375 | 0.211 | 0.414 | 223 s |
+
+Mean over the counts: survived 0.480, caught 0.174. Three times the caught baseline is 0.52, so
+the S1 zombie anchor stays reachable.
