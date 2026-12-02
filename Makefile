@@ -9,7 +9,7 @@ unexport DOCKER_DEFAULT_PLATFORM
 DEV := docker compose run --rm -T dev
 GPU := docker compose -f compose.yaml -f compose.gpu.yaml
 
-.PHONY: hf-push hf-pull test lint fmt proto shell build up play play-gpu showcase grpc-smoke train-league train-league-gpu arena-gpu probe-gpu distill-gpu export-model export-model-gpu train-human train-human-gpu tensorboard web-install web-dev check-gpu ci-test ci-lint ci-proto ci-proto-check ci-fmt ci-py-develop ci-web-install
+.PHONY: experiment experiment-stop experiment-finish hf-push hf-pull test lint fmt proto shell build up play play-gpu showcase grpc-smoke train-league train-league-gpu arena-gpu probe-gpu distill-gpu export-model export-model-gpu train-human train-human-gpu tensorboard web-install web-dev check-gpu ci-test ci-lint ci-proto ci-proto-check ci-fmt ci-py-develop ci-web-install
 
 test: ## Run Rust and Python tests
 	$(DEV) make ci-test
@@ -76,6 +76,15 @@ hf-push: ## Version models and training data on the Hugging Face Hub; ARGS="[--r
 
 hf-pull: ## Restore the volumes from the Hugging Face Hub; ARGS="[--run ID ...] [--revision REV] [--force]"
 	$(HF_RUN) pull $(ARGS)
+
+experiment: ## One league experiment end to end (server, trainer + arena, report, Hub push); ARGS="--run-id ID --config configs/train/<file>.yaml [--total-steps N] [--resume] [--no-push]"
+	scripts/experiment.sh run $(ARGS)
+
+experiment-stop: ## Save the state of a running experiment and stop it (continue with --resume); RUN=ID
+	scripts/experiment.sh stop $(RUN)
+
+experiment-finish: ## Final arena round, report and Hub push of a run whose trainer already finished; RUN=ID
+	scripts/experiment.sh finish $(RUN)
 
 showcase: ## Live match of the latest league snapshots over gRPC (arena container); ARGS="--run-id ID"
 	docker compose --profile arena run --rm arena python -m arena.showcase $(ARGS)

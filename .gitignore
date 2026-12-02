@@ -11,3 +11,4 @@ checkpoints/
 runs/
 *.pt
 .env
+logs/

@@ -1,5 +1,6 @@
 import json
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -8,6 +9,7 @@ import yaml
 
 from zai_env.config import config_dir, load_config
 from zai_env.vec import OUTCOME_CAUGHT, OUTCOME_STARVED, OUTCOME_TRUNCATED
+from zai_rl import train_league
 from zai_rl.envs import MatchTrainingEnv, league_groups
 from zai_rl.league.pool import Entry, Pool
 from zai_rl.league.slots import OpponentSlots
@@ -223,6 +225,51 @@ def test_tiny_league_trains_snapshots_and_resumes(tiny_cfg, tmp_path, monkeypatc
     state2 = torch.load(league_pt, weights_only=False)
     assert state2["iteration"] == 4
     assert state2["pool"]["snapshots"]["zombie"] >= state["pool"]["snapshots"]["zombie"]
+
+
+def test_an_interrupt_saves_the_state_and_exits_for_a_resume(tiny_cfg, tmp_path, monkeypatch):
+    env_path = tmp_path / "env.yaml"
+    env_path.write_text(yaml.safe_dump(tiny_cfg))
+    cfg = {
+        "env_config": str(env_path),
+        "zombie_counts": [2],
+        "num_envs": 8,
+        "total_steps": 5 * 16 * 8,
+        "num_threads": 1,
+        "device": "cpu",
+        "eval_every": 0,
+        "checkpoint_every": 100,  # only the interrupt saves
+        "league": {"snapshot_every_steps": 10**9, "guard_window": 1},
+        "human": {"rollout": 16, "bptt": 8, "minibatches": 2, "epochs": 1, "hidden": 16},
+        "zombie": {"rollout": 16, "bptt": 8, "minibatches": 2, "epochs": 1, "hidden": 16},
+    }
+    cfg_path = tmp_path / "league.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    monkeypatch.setenv("ZAI_CHECKPOINT_DIR", str(tmp_path / "ckpt"))
+    monkeypatch.setenv("ZAI_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("ZAI_DATA_DIR", raising=False)
+    monkeypatch.delenv("ZAI_SERVER_URL", raising=False)
+    # As if SIGTERM arrived during the first iteration.
+    new_event = threading.Event
+    requested = new_event()
+    requested.set()
+    monkeypatch.setattr(threading, "Event", lambda: requested)
+    monkeypatch.setattr(sys, "argv", ["league", "--config", str(cfg_path), "--run-id", "it"])
+    with pytest.raises(SystemExit) as stop:
+        main()
+    assert stop.value.code == train_league.INTERRUPTED_EXIT
+    league_pt = tmp_path / "ckpt" / "league" / "it" / "league.pt"
+    state = torch.load(league_pt, weights_only=False)
+    assert state["iteration"] == 1 and state["stopped"] is None
+    # The resumed league runs to its budget.
+    monkeypatch.setattr(threading, "Event", new_event)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["league", "--config", str(cfg_path), "--run-id", "it", "--resume", str(league_pt)],
+    )
+    main()
+    assert torch.load(league_pt, weights_only=False)["iteration"] == 5
 
 
 @pytest.mark.parametrize(

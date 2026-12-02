@@ -23,8 +23,10 @@ import argparse
 import json
 import logging
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field, fields
@@ -95,6 +97,10 @@ class Seed:
     path: str
     id: str | None = None
     source: str = "distilled"
+
+
+# Exit status of a league that saved its state on SIGTERM / SIGINT (EX_TEMPFAIL): resume it.
+INTERRUPTED_EXIT = 75
 
 
 @dataclass
@@ -310,6 +316,10 @@ class League:
         self.history: list[dict[str, Any]] = []  # finished stages
         self.last_s_z = float("nan")
         self.stopped: str | None = None
+        # Set by SIGTERM / SIGINT: the league saves after the running iteration and exits with
+        # `INTERRUPTED_EXIT`, to be continued with `--resume`.
+        self.interrupt = threading.Event()
+        self.interrupted = False
         self.tracker: GateTracker | None = None
         self._build_stage()
 
@@ -716,6 +726,9 @@ class League:
         started = time.time()
         while self.stopped is None and self.steps < self.cfg.total_steps:
             outcome = self.train_stage(hlog, zlog)
+            if outcome == "interrupted":
+                self.interrupted = True
+                break
             if outcome == "passed" and self.stage_index + 1 < len(self.cfg.stage_list()):
                 self.advance()
                 self.save()
@@ -736,13 +749,13 @@ class League:
             "done: %d steps in %.0f s (%s)",
             self.steps,
             time.time() - started,
-            self.stopped or "budget reached",
+            "interrupted, state saved" if self.interrupted else self.stopped or "budget reached",
         )
 
     def train_stage(self, hlog: MetricsLogger, zlog: MetricsLogger) -> str:
         """Trains on the current stage until its gate passes (`passed`), its maximum budget is
-        used up (`gate_failed` with a gate, `completed` without), or `total_steps` ends
-        (`running`)."""
+        used up (`gate_failed` with a gate, `completed` without), `total_steps` ends
+        (`running`), or an interrupt was requested (`interrupted`, state saved)."""
         cfg, env, p, st = self.cfg, self.env, self.cfg.league, self.stage
         dev = self.device
         opp_z = OpponentSlots(
@@ -955,11 +968,17 @@ class League:
                 opp_h.resident(),
                 perf["perf/steps_per_s"],
             )
-            if self.iteration % cfg.checkpoint_every == 0 or self.steps >= cfg.total_steps:
+            saved = self.iteration % cfg.checkpoint_every == 0 or self.steps >= cfg.total_steps
+            if saved:
                 self.save()
             if passed:
                 log.info("stage %s: gate passed at %d steps", st.name, self.steps)
                 return "passed"
+            if self.interrupt.is_set():
+                if not saved:
+                    self.save()
+                log.info("interrupt requested: state saved at %d steps", self.steps)
+                return "interrupted"
         return "running"
 
     def _window_scalars(self, window: deque) -> dict[str, float]:
@@ -1013,7 +1032,11 @@ def main() -> None:
         league.resume(args.resume)
     else:
         league.init_learners()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: league.interrupt.set())
     league.run()
+    if league.interrupted:
+        sys.exit(INTERRUPTED_EXIT)
 
 
 if __name__ == "__main__":
