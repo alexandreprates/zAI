@@ -798,6 +798,14 @@ class League:
         (`running`), or an interrupt was requested (`interrupted`, state saved)."""
         cfg, env, p, st = self.cfg, self.env, self.cfg.league, self.stage
         dev = self.device
+        if (
+            self.tracker is not None
+            and not cfg.hold_stage
+            and self.tracker.streak >= self.tracker.spec.consecutive
+        ):
+            # Resumed from a run that held this stage after its gate passed.
+            log.info("stage %s: gate already passed at %d steps", st.name, self.steps)
+            return "passed"
         opp_z = OpponentSlots(
             "zombie",
             env,

@@ -517,6 +517,18 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
     main()
     held = torch.load(tmp_path / "ckpt" / "league" / "hold" / "league.pt", weights_only=False)
     assert held["stage_index"] == 0 and held["steps"] == 6 * 16 * 8
+    # Resumed without --hold-stage, the held league advances at once, with no new gate check.
+    league_pt = tmp_path / "ckpt" / "league" / "hold" / "league.pt"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["league", "--config", str(cfg_path), "--run-id", "hold", "--resume", str(league_pt)]
+        + ["--total-steps", str(7 * 16 * 8)],
+    )
+    main()
+    moved = torch.load(league_pt, weights_only=False)
+    assert moved["stage_index"] == 1
+    assert moved["history"][0] == {"stage": "a", "start": 0, "end": 6 * 16 * 8, "result": "passed"}
 
 
 def test_gate_checks_wait_for_the_matches_to_desynchronize(tiny_cfg, tmp_path, monkeypatch):
