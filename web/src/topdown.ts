@@ -12,6 +12,7 @@ const COLORS = {
   doorClosed: 0xe5484d,
   food: 0xf5c451,
   fear: 0xffffff,
+  humanScared: 0xffd83a,
   human: 0x4ea8ff,
   vision: 0x4ea8ff,
   zombie: 0xe5484d,
@@ -167,10 +168,11 @@ export class TopDown {
         .fill({ color: COLORS.vision, alpha: 0.1 });
     }
     const er = Math.max(3, this.init.config.entity_radius_m * this.scale * 2);
-    g.circle(hx, hy, er).fill(COLORS.human);
-    // Cosmetic: an exclamation mark over the human while a zombie is close (`fear.ts`).
+    // Cosmetic: the human turns yellowish, with an exclamation mark, while a zombie is close
+    // (`fear.ts`).
     const over = this.curr.outcome === "caught" || this.curr.outcome === "starved";
     const fear = over ? 0 : fearLevel(c, this.curr.zombies);
+    g.circle(hx, hy, er).fill(mix(COLORS.human, COLORS.humanScared, 0.6 * fear));
     if (fear > 0) {
       const top = hy - er - 12;
       g.roundRect(hx - 1.5, top, 3, 7, 1.5).circle(hx, top + 10, 1.6);
@@ -190,4 +192,14 @@ export class TopDown {
     }
     g.stroke({ color: COLORS.human, width: 1.5 });
   }
+}
+
+/** Linear mix of two 0xRRGGBB colors, `t` in [0, 1]. */
+function mix(a: number, b: number, t: number): number {
+  const ch = (shift: number) => {
+    const x = (a >> shift) & 0xff;
+    const y = (b >> shift) & 0xff;
+    return Math.round(x + (y - x) * t) << shift;
+  };
+  return ch(16) | ch(8) | ch(0);
 }

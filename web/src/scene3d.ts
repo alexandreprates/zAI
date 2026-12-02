@@ -27,6 +27,7 @@ const COLORS = {
   doorOpen: 0x3ecf8e,
   food: 0xf5c451,
   human: 0x3d8bfd,
+  humanScared: 0xffd83a,
   vision: 0x3d8bfd,
   zombie: 0x6cc24a,
   zombieDark: 0x2f4a22,
@@ -39,6 +40,7 @@ const COLORS = {
   noise: [0x7d8594, 0xe0a82e, 0xd9534f],
 };
 
+const SCARED = new THREE.Color(COLORS.humanScared);
 const WALL_HEIGHT = 2.4;
 const WALL_THICKNESS = 0.3;
 const RING_MS = 900;
@@ -74,6 +76,8 @@ interface HumanFace {
   /** Left then right, as `eyes`. */
   brows: THREE.Mesh[];
   mouth: THREE.Mesh;
+  /** Body material, tinted yellowish with fear. */
+  skin: THREE.MeshStandardMaterial;
 }
 
 const ground = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
@@ -481,13 +485,13 @@ export class Scene3D {
     trunk.position.y = r + (r * 1.3) / 2;
     trunk.castShadow = true;
     body.add(trunk);
-    const face = zombie ? undefined : this.humanFace(body, r);
+    const face = zombie ? undefined : this.humanFace(body, r, mat);
     if (zombie) this.zombieFace(body, r);
     root.add(body);
     return { root, body, face };
   }
 
-  private humanFace(body: THREE.Group, r: number): HumanFace {
+  private humanFace(body: THREE.Group, r: number, skin: THREE.MeshStandardMaterial): HumanFace {
     const eyeGeo = new THREE.SphereGeometry(r * 0.26, 12, 8);
     const pupilGeo = new THREE.SphereGeometry(r * 0.13, 10, 6);
     const eyeMat = new THREE.MeshStandardMaterial({ color: COLORS.eye, roughness: 0.3 });
@@ -497,6 +501,7 @@ export class Scene3D {
       eyes: [],
       pupils: [],
       brows: [],
+      skin,
       mouth: new THREE.Mesh(
         new THREE.SphereGeometry(r * 0.2, 12, 8),
         new THREE.MeshBasicMaterial({ color: COLORS.mouth }),
@@ -523,9 +528,10 @@ export class Scene3D {
   }
 
   /** Scared face, `fear` in [0, 1]: wide eyes with small pupils, raised brows slanting up
-   * towards the middle and an open mouth. */
+   * towards the middle, an open mouth and a body gone pale yellow. */
   private setFear(face: HumanFace, r: number, fear: number): void {
     const shown = fear > 0.02;
+    face.skin.color.setHex(COLORS.human).lerp(SCARED, 0.6 * fear);
     face.eyes.forEach((eye) => eye.scale.setScalar(1 + 0.4 * fear));
     face.pupils.forEach((pupil) => pupil.scale.setScalar(1 - 0.45 * fear));
     face.brows.forEach((brow, k) => {
