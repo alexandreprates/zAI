@@ -66,6 +66,21 @@ services:
       - checkpoints:/checkpoints:ro
     profiles: ["arena"]
 
+  # Versions the volumes on the Hugging Face Hub (`make hf-push` / `make hf-pull`).
+  hf:
+    build:
+      context: .
+      dockerfile: docker/hf.Dockerfile
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      ZAI_HF_REPO: ${ZAI_HF_REPO:-alexandreprates/zAI-checkpoints}
+      ZAI_REVISION: ${ZAI_REVISION:-unknown}
+    volumes:
+      - checkpoints:/checkpoints
+      - runs:/runs
+      - data:/data
+    profiles: ["hf"]
+
   tensorboard:
     image: zai-trainer
     command: tensorboard --logdir /runs --host 0.0.0.0 --port 6006

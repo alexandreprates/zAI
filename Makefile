@@ -9,7 +9,7 @@ unexport DOCKER_DEFAULT_PLATFORM
 DEV := docker compose run --rm -T dev
 GPU := docker compose -f compose.yaml -f compose.gpu.yaml
 
-.PHONY: test lint fmt proto shell build up play play-gpu showcase grpc-smoke train-league train-league-gpu arena-gpu probe-gpu distill-gpu export-model export-model-gpu train-human train-human-gpu tensorboard web-install web-dev check-gpu ci-test ci-lint ci-proto ci-proto-check ci-fmt ci-py-develop ci-web-install
+.PHONY: hf-push hf-pull test lint fmt proto shell build up play play-gpu showcase grpc-smoke train-league train-league-gpu arena-gpu probe-gpu distill-gpu export-model export-model-gpu train-human train-human-gpu tensorboard web-install web-dev check-gpu ci-test ci-lint ci-proto ci-proto-check ci-fmt ci-py-develop ci-web-install
 
 test: ## Run Rust and Python tests
 	$(DEV) make ci-test
@@ -64,6 +64,18 @@ play: ## Play checkpoints or bots in a live server match over gRPC (zai_agent.pl
 
 play-gpu: ## On the GPU server: make play with the cu126 trainer image, CPU-only
 	$(GPU) --profile train run --rm --build -e CUDA_VISIBLE_DEVICES= trainer python -m zai_agent.play --server server:50051 $(ARGS)
+
+# The token comes from HF_TOKEN or from `hf auth login` on the host; it is passed through the
+# environment, never written to the image or the command line.
+HF_RUN = HF_TOKEN="$${HF_TOKEN:-$$(cat "$$HOME/.cache/huggingface/token" 2>/dev/null)}" \
+	ZAI_REVISION="$$(git rev-parse --short HEAD)$$(git diff --quiet HEAD || echo -dirty)" \
+	docker compose --profile hf run --rm --build -T hf
+
+hf-push: ## Version models and training data on the Hugging Face Hub; ARGS="[--run ID ...] [--tag TAG] [--dry-run]"
+	$(HF_RUN) push $(ARGS)
+
+hf-pull: ## Restore the volumes from the Hugging Face Hub; ARGS="[--run ID ...] [--revision REV] [--force]"
+	$(HF_RUN) pull $(ARGS)
 
 showcase: ## Live match of the latest league snapshots over gRPC (arena container); ARGS="--run-id ID"
 	docker compose --profile arena run --rm arena python -m arena.showcase $(ARGS)
