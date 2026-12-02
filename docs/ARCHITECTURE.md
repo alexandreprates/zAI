@@ -963,7 +963,7 @@ Done means: all four strength criteria, the tactic criteria for both sides, and 
 
 H3 is a real criterion and cannot be waived or dropped from the count: the user has seen encirclements in replays from which the human escaped by closing a door. `human/defensive_closes_per_episode` and `human/inside_fraction` are reported next to it as context.
 
-**(c) Human judgement.** At each stage end the user watches 10 fixed-seed learned-vs-learned replays (the training replay export already writes them) and answers two yes/no questions: do the zombies visibly approach from several directions or cut off escape routes; does anything look like an exploit the metrics miss. The answers go into the stage report. The final verdict needs yes / no [assumption: the draft did not say what a "no" on the first question means].
+**(c) Trajectory analysis and human judgement** (revised by the user on 2026-12-02, replacing "the user watches 10 replays at each stage end"). The two questions a person would answer by watching, do the zombies approach from several directions or cut off escape routes, and does anything look like an exploit, are measured by a script that re-simulates episodes and reads every agent's position over time (to build, 4.10.8 item 7): (1) encirclement over the whole chase, not only at the catch (occupied sectors around the human within a radius, the largest free angle over time, the human inside the zombies' polygon before a catch), (2) escape-route cut-off (share of the human's escape directions a zombie can intercept given the speeds, zombies at the doors of the human's house, zombies heading to where the human is going), (3) the human's side (escaping through the gap of an encirclement, doors closed with zombies near and whether the human then got away), each compared with the scripted bots and with the start of the episode, since zombies that spawn spread out already come "from several sides"; (4) flags for known degenerate patterns (a human standing or circling in a corner, idle or stacked zombies, doors toggled in a row, episodes that always end the same way in the same place, a human no zombie can reach). The stage report lists the flagged episodes and the user watches only those; the user watches replays unprompted only for the final verdict, which needs "yes" on the first question and "no" on the second [assumption: what a "no" on the first question means was never specified]. The limits are known: the metrics measure geometry, not intent, and an exploit nobody anticipated is not in the flag list.
 
 #### 4.10.3 Stage gates
 
@@ -1023,6 +1023,7 @@ None of this exists yet; the order follows what the next gate needs.
 4. **Z3 metrics:** the P2 noise-response and door-coverage counters of 4.8.6, one Rust rule test each.
 5. **Z4 mixed-team ablation:** evaluation in which half of the zombies of a team act from the scripted bot.
 6. **H3 door-mask evaluation:** an evaluation option that masks the human's close-door action.
+7. **Trajectory analyzer:** the script of 4.10.2 (c): re-simulates evaluation episodes (or recorded replays), computes the encirclement, cut-off and escape metrics over time and the degenerate-pattern flags, and adds them and the list of flagged episodes to the run report.
 
 ---
 
