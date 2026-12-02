@@ -266,3 +266,43 @@ Cheap diagnostics (free, tooling only), in this order: (1) cross arms in `arena.
 - Two criteria that look unreachable by design (4.10.7): the noise half of Z3 against the scripted reference, and H1 on the 100 m map. And a warning rather than a decision: H3 shows no effect in either seed, and with H1 dead the human side of the definition of done depends on it. If the H3 ablation is still within 2 pts of zero at the S1 minimum budget in both seeds, the door rules (close noise radius, the other door opening) become a game-rule question for the user.
 - The criteria proposal above.
 
+
+## Follow-up: tactic metrics against the reference pairs (2026-12-02)
+
+After the user approved the new reference (4.10.2 b), `arena.trajectory` was run again on both
+seeds' 120 M snapshots (256 episodes per count 6/9/12, CPU; the policies sample, so the learned
+column moves by a few thousandths between runs). Mean per pair, seed 0 / seed 1:
+
+| Metric | Learned pair | Scripted zombies vs learned human | Learned zombies vs scripted human | Scripted pair |
+|---|---|---|---|---|
+| `cutoff_pre_catch` | 0.885 / 0.872 | 0.853 / 0.854 | 0.835 / 0.852 | 0.746 |
+| `gap_pre_catch_deg` | 232 / 227 | 204 / 201 | 285 / 282 | 247 |
+| `encircled_fraction` | 0.064 / 0.071 | 0.041 / 0.044 | 0.037 / 0.044 | 0.062 |
+| `chase_sectors` | 1.76 / 1.83 | 1.62 / 1.62 | 1.58 / 1.57 | 2.28 |
+| `noise_response` | 0.758 / 0.693 | 0.921 / 0.921 | 0.760 / 0.714 | 0.924 |
+| `doors_covered` | 0.413 / 0.435 | 0.524 / 0.476 | 0.084 / 0.126 | 0.384 |
+| `lead_advantage` | -0.093 / -0.094 | -0.099 / -0.095 | -0.007 / -0.005 | 0.012 |
+| `pickup_zombie_dist_m` | 9.0 / 8.1 | 10.1 / 10.3 | 25.3 / 25.6 | 17.2 |
+| `adjacent_no_catch` | 0.107 / 0.152 | 0.014 / 0.005 | 0.008 / 0.010 | 0.008 |
+
+- Z1 as proposed (cut-off before a catch at least 5 pts above the reference, gap at least 15
+  degrees below): not met. Against the same learned human the scripted zombies cut 0.85 of the
+  escape lines before a catch (learned: 0.87-0.89, +2 to +3 pts) and close the ring more (gap
+  about 200 degrees against about 230). The 14-point lead over the scripted pair came from the
+  scripted human, not from the zombies. Over the whole chase the learned zombies are slightly
+  more around the human (encircled 0.06-0.07 against 0.04, sectors 1.8 against 1.6).
+- `lead_advantage` is a property of the human, not of the zombies: any zombies chasing the
+  learned human score -0.09, any zombies chasing the scripted human about 0. The identical
+  value in both seeds is not a bug; the metric does not measure anticipation.
+- H1 as approved (`pickup_zombie_dist_m` above the reference): not met on this map. The learned
+  human picks food up with the nearest zombie 8-9 m away, the scripted human facing the same
+  zombies at 25 m. The learned human is chased 84% of the time (the scripted one 50%), so it
+  rarely has a quiet pickup available; whether the metric is fair under constant chase is open.
+- `adjacent_no_catch` is specific to the learned pair (11-15%, about 1% for every other pair
+  with the same detector), so it is not only an over-sensitive flag. Measured on the flagged
+  episodes (6 and 12 zombies): about 17 s per episode with a zombie within 1.5 m, longest
+  stretch 7-11 s, mean distance 1.2 m, human at 0.86-0.91 m/s and the nearest zombie at
+  0.80-0.86 m/s, the human carrying a package in 36-68% of those decisions, almost never inside
+  a house; 93-95% of these episodes end with the human surviving. This is a tail chase at
+  nearly equal speeds (a human with one package walks at the zombies' 0.8 m/s), not a stall or
+  a contact that fails to register.
