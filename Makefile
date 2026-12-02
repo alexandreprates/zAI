@@ -9,7 +9,7 @@ unexport DOCKER_DEFAULT_PLATFORM
 DEV := docker compose run --rm -T dev
 GPU := docker compose -f compose.yaml -f compose.gpu.yaml
 
-.PHONY: experiment experiment-stop experiment-finish hf-push hf-pull test lint fmt proto shell build up play play-gpu showcase grpc-smoke train-league train-league-gpu arena-gpu probe-gpu distill-gpu export-model export-model-gpu train-human train-human-gpu tensorboard web-install web-dev check-gpu ci-test ci-lint ci-proto ci-proto-check ci-fmt ci-py-develop ci-web-install
+.PHONY: queue-add queue-start queue-status queue-stop experiment experiment-stop experiment-finish hf-push hf-pull test lint fmt proto shell build up play play-gpu showcase grpc-smoke train-league train-league-gpu arena-gpu probe-gpu distill-gpu export-model export-model-gpu train-human train-human-gpu tensorboard web-install web-dev check-gpu ci-test ci-lint ci-proto ci-proto-check ci-fmt ci-py-develop ci-web-install
 
 test: ## Run Rust and Python tests
 	$(DEV) make ci-test
@@ -85,6 +85,18 @@ experiment-stop: ## Save the state of a running experiment and stop it (continue
 
 experiment-finish: ## Final arena round, report and Hub push of a run whose trainer already finished; RUN=ID
 	scripts/experiment.sh finish $(RUN)
+
+queue-add: ## Queue an experiment (same ARGS as `make experiment`)
+	scripts/queue.sh add $(ARGS)
+
+queue-start: ## Start the detached runner that works through the queue
+	scripts/queue.sh start
+
+queue-status: ## Runner state, pending and finished experiments
+	scripts/queue.sh status
+
+queue-stop: ## Save the running experiment's state and stop the runner
+	scripts/queue.sh stop
 
 showcase: ## Live match of the latest league snapshots over gRPC (arena container); ARGS="--run-id ID"
 	docker compose --profile arena run --rm arena python -m arena.showcase $(ARGS)

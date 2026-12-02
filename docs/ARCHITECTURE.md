@@ -978,6 +978,8 @@ A gate `G(stage)` keeps the anchor, balance and no-forgetting conditions of 4.8.
 
 `league-m6-stage1` and every later stage are judged under this rule.
 
+Confirmed by the user on 2026-12-02: the gate still needs two consecutive green evaluations (`GateSpec.consecutive = 2`, kept from 4.8.1). A stage is advanced without waiting for the user once both seeds of the stage agree (4.10.6), with a notification; the user is awaited only when the seeds disagree. `ZAI_PRD.md` now describes the S1 game (300 m, 6 houses, 45 food, 8/12/16 zombies); the `Config` defaults in code are still the original 500 m values.
+
 #### 4.10.4 Autonomy boundary
 
 **Free, without consulting the user** (stated in the run report with the reason):

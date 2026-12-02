@@ -8,9 +8,9 @@ Criar um jogo estilo sobrevivencia humanos vs zumbis para treinamento de dois mo
     Zumbis: Encontrar e atacar o Humano
 
 ## Mapa
-    Area de 500 x 500 metros
-    10 casas com duas portas uma na frente e outra nos fundos, as cadas devem ser distribuidas de maneira uniforme pelo mapa;
-    Espalhado pelo mapa devem existir pacotes de alimentos que os humanos precisam consumir para se manter vivos, a quantidade de pacotes de comida do mapa deve ser configurável via variavel (padrão 120);
+    Area de 300 x 300 metros (originalmente 500 x 500; reduzida em 2026-12-02 por ser grande demais para o treinamento);
+    6 casas com duas portas uma na frente e outra nos fundos, as cadas devem ser distribuidas de maneira uniforme pelo mapa;
+    Espalhado pelo mapa devem existir pacotes de alimentos que os humanos precisam consumir para se manter vivos, a quantidade de pacotes de comida do mapa deve ser configurável via variavel (padrão 45);
 
 ## Regras
                 
@@ -32,7 +32,7 @@ Criar um jogo estilo sobrevivencia humanos vs zumbis para treinamento de dois mo
 ### Zumbis
 
     Colidir com o humano para ataca-lo;
-    O numero de zumbis por partida deve ser definido por variavel de ambiente (padrão 20);
+    O numero de zumbis por partida deve ser definido por variavel de ambiente (padrão 12; o treinamento sorteia 8, 12 ou 16 por partida);
     Raio de audição de 300m;
     Velocidade de caminhada de 0.8 metros por segundo;
     Não é capaz de abrir ou fechar portas
