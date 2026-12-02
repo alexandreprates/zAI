@@ -321,6 +321,8 @@ def analyze(tr: Trajectories) -> dict[str, np.ndarray]:
         picked = np.zeros((t_max, envs), dtype=bool)
         picked[:-1] = moving & (tr.carried[1:] > tr.carried[:-1])
         loud = np.where(picked, tr.pickup_radius_m, loud)
+        # Noise discipline: how far the nearest zombie is when the human picks food up.
+        out["pickup_zombie_dist_m"] = nanmean(dist.min(-1), picked)
     loud = np.where(closes, tr.door_radius_m, loud)
     horizon_n = max(1, round(RESPONSE_S / dt))
     response: list[list[float]] = [[] for _ in range(envs)]
@@ -466,6 +468,16 @@ def main() -> None:
     pairs = {
         "learned": (
             lambda c, e, s: RecurrentHumanPolicy(ha, e, args.device, config=c),
+            lambda c, e, k, s: RecurrentZombiePolicy(za, e, k, args.device, config=c),
+        ),
+        # References of the tactic criteria (4.10.2 b): one side scripted against the same
+        # learned opponent, so a difference belongs to the side that changed.
+        "ref_zombie": (
+            lambda c, e, s: RecurrentHumanPolicy(ha, e, args.device, config=c),
+            lambda c, e, k, s: ScriptedZombies(c, e, k, seed=s),
+        ),
+        "ref_human": (
+            lambda c, e, s: ScriptedHuman(c, e, seed=s),
             lambda c, e, k, s: RecurrentZombiePolicy(za, e, k, args.device, config=c),
         ),
         "scripted": (

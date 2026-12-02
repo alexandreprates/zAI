@@ -372,10 +372,21 @@ def markdown(r: dict[str, Any]) -> str:
 
 
 def trajectory_lines(t: dict[str, Any] | None) -> list[str]:
-    """Trajectory analysis (`arena.trajectory`): the learned pair next to the scripted pair."""
+    """Trajectory analysis (`arena.trajectory`): the learned pair next to its references."""
     if not t:
         return ["", "## Trajectory analysis", "", "Not run (`python -m arena.trajectory`)."]
-    learned, scripted = t["pairs"]["learned"], t["pairs"]["scripted"]
+    pairs = t["pairs"]
+    learned = pairs["learned"]
+    # Older files have only the scripted pair.
+    columns = [
+        (title, pairs[key])
+        for title, key in (
+            ("Scripted zombies vs learned human", "ref_zombie"),
+            ("Learned zombies vs scripted human", "ref_human"),
+            ("Scripted pair", "scripted"),
+        )
+        if key in pairs
+    ]
 
     def cell(v: dict[str, Any]) -> str:
         if v["mean"] is None:
@@ -387,14 +398,18 @@ def trajectory_lines(t: dict[str, Any] | None) -> list[str]:
         "## Trajectory analysis (docs/ARCHITECTURE.md 4.10.2 c)",
         "",
         f"{t['episodes_per_count']} episodes per zombie count {t['zombie_counts']}, the latest "
-        "snapshots against each other and the scripted pair on the same seeds; mean [95%]. "
-        "Geometry, not intent: read each row against the scripted column.",
+        "snapshots against each other and the reference pairs on the same seeds; mean [95%]. "
+        "Geometry, not intent. The zombies' rows are read against the scripted zombies facing "
+        "the same learned human, the human's rows against the scripted human facing the same "
+        "learned zombies (4.10.2 b); the scripted pair changes both sides at once.",
         "",
-        "| Metric | Learned | Scripted |",
-        "|---|---|---|",
+        "| Metric | Learned | " + " | ".join(title for title, _ in columns) + " |",
+        "|---|---|" + "---|" * len(columns),
     ]
+    empty = {"mean": None}
     for key in learned:
-        lines.append(f"| `{key}` | {cell(learned[key])} | {cell(scripted[key])} |")
+        cells = " | ".join(cell(pair.get(key, empty)) for _, pair in columns)
+        lines.append(f"| `{key}` | {cell(learned[key])} | {cells} |")
     flagged = t.get("flagged", [])
     lines += ["", f"Flagged learned episodes: {len(flagged)}."]
     for item in [f for f in flagged if f.get("replay")]:

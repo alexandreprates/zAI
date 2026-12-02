@@ -131,6 +131,8 @@ def test_noise_response_reads_zombies_running_to_a_pickup():
         tr.carried = carried
         m = analyze(tr)
         assert m["noise_events"][0] == 1 and abs(m["noise_response"][0] - expected) < 1e-3
+    # The pickup happens at decision 4, with the idle zombie 60 m away.
+    assert abs(m["pickup_zombie_dist_m"][0] - 60.0) < 1e-3
     assert np.isnan(analyze(make(still, idle[:, None, :], OUTCOME_TRUNCATED))["noise_response"][0])
 
 

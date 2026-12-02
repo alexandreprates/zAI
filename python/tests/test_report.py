@@ -141,3 +141,16 @@ def test_report_of_a_small_league(tmp_path):
     assert r["tactics"]["zombie/encircled_fraction"] == {"baseline": 0.1, "latest": 0.3}
     text = markdown(r)
     assert "| z0002 |" in text and "1500 [1480, 1520] vs 1400 [1380, 1420]" in text
+
+
+def test_trajectory_section_reads_against_the_reference_pairs():
+    from arena.report import trajectory_lines
+
+    value = {"mean": 0.5, "lo": 0.4, "hi": 0.6, "n": 10}
+    base = {"episodes_per_count": 4, "zombie_counts": [8], "flagged": []}
+    old = trajectory_lines({**base, "pairs": {"learned": {"m": value}, "scripted": {"m": value}}})
+    assert "| Metric | Learned | Scripted pair |" in old
+    pairs = {"learned": {"m": value, "new": value}, "ref_zombie": {"m": value}, "scripted": {}}
+    new = trajectory_lines({**base, "pairs": pairs})
+    assert "| Metric | Learned | Scripted zombies vs learned human | Scripted pair |" in new
+    assert "| `new` | 0.500 [0.400, 0.600] | - | - |" in new
