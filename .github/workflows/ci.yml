@@ -2,19 +2,28 @@ name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The dev image (Rust toolchain, CPU PyTorch) and the Cargo target directory need most of
+      # the runner's disk: drop preinstalled toolchains this project does not use.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
       - name: Build dev image
         run: docker compose build dev
       - name: Lint
         run: make lint
       - name: Test
         run: make test
-      - name: Build images
-        run: make build
+      # The trainer image (PyTorch plus the wheel build) does not fit next to the dev image on a
+      # hosted runner; the server image is the one that ships (the Hugging Face Space).
+      - name: Build server image
+        run: docker compose build server
