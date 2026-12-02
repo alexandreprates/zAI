@@ -31,7 +31,10 @@ from zai_env.vec import OUTCOME_CAUGHT, OUTCOMES, ZaiVecEnv
 
 log = logging.getLogger("arena.trajectory")
 
-NEAR_M = 30.0  # a zombie this close is part of the chase (the surround shaping range)
+# A zombie this close is part of the chase (the surround shaping range). Both this and the
+# escape distance shrink to a fifth of the map on small maps, where 30 m is half the world.
+NEAR_M = 30.0
+MAP_SHARE = 0.2
 SECTORS = 8
 DIRECTIONS = 16  # escape directions tested for the cut-off
 ESCAPE_M = 30.0  # how far the human has to get along a direction
@@ -41,6 +44,9 @@ CLOSE_NEAR_M = 20.0  # a door closed with a zombie this close is a defensive clo
 CLOSE_ESCAPE_S = 30.0  # ... and worked if the human is not caught within this time
 PRE_CATCH_S = 10.0  # window before a catch
 WINDOW_S = 60.0  # window of the degenerate-pattern flags
+CIRCLE_BOX_M = 12.0  # ... a human that walks 40 m inside a box of this size is circling
+TOUCH_M = 1.5  # a zombie this close for `TOUCH_S` without a catch (contact is at 0.6 m)
+TOUCH_S = 10.0
 FLAGS = (
     "human_static",
     "human_circling",
@@ -173,14 +179,19 @@ def sectors_occupied(delta: np.ndarray, near: np.ndarray) -> np.ndarray:
 
 
 def cutoff_fraction(
-    human: np.ndarray, zombies: np.ndarray, ratio: float, map_size_m: float, chunk: int = 4096
+    human: np.ndarray,
+    zombies: np.ndarray,
+    ratio: float,
+    map_size_m: float,
+    escape_m: float = ESCAPE_M,
+    chunk: int = 4096,
 ) -> np.ndarray:
     """Share of `DIRECTIONS` straight escape lines that are cut: a zombie can reach some point
-    of the first `ESCAPE_M` meters no later than the human (human at base speed), or the line
+    of the first `escape_m` meters no later than the human (human at base speed), or the line
     leaves the map. `human` is `[B, 2]`, `zombies` `[B, N, 2]`; walls are ignored."""
     theta = np.arange(DIRECTIONS) * (2 * np.pi / DIRECTIONS)
     unit = np.stack([np.cos(theta), np.sin(theta)], axis=1).astype(np.float32)  # [K, 2]
-    reach = np.arange(2.0, ESCAPE_M + 1e-6, 2.0, dtype=np.float32)  # [S]
+    reach = np.arange(2.0, escape_m + 1e-6, 2.0, dtype=np.float32)  # [S]
     out = np.zeros(len(human), dtype=np.float32)
     for i in range(0, len(human), chunk):
         h, z = human[i : i + chunk], zombies[i : i + chunk]
@@ -207,7 +218,8 @@ def analyze(tr: Trajectories) -> dict[str, np.ndarray]:
     length = tr.length
     delta = tr.zombies - tr.human[:, :, None, :]
     dist = np.linalg.norm(delta, axis=-1)  # [T, E, N]
-    near = dist <= NEAR_M
+    scale = min(1.0, MAP_SHARE * tr.map_size_m / NEAR_M)
+    near = dist <= NEAR_M * scale
     chase = alive & near.any(-1)
     everyone = np.ones_like(near)
     gap, gap_middle = ring(delta, near)
@@ -234,7 +246,7 @@ def analyze(tr: Trajectories) -> dict[str, np.ndarray]:
     ti, ei = np.nonzero(chase)
     if len(ti):
         cut[ti, ei] = cutoff_fraction(
-            tr.human[ti, ei], tr.zombies[ti, ei], tr.speed_ratio, tr.map_size_m
+            tr.human[ti, ei], tr.zombies[ti, ei], tr.speed_ratio, tr.map_size_m, ESCAPE_M * scale
         )
     out["cutoff_fraction"] = nanmean(np.nan_to_num(cut), chase)
     out["cutoff_pre_catch"] = np.where(caught, nanmean(np.nan_to_num(cut), chase & last), np.nan)
@@ -298,15 +310,15 @@ def analyze(tr: Trajectories) -> dict[str, np.ndarray]:
     z_speed = np.linalg.norm(z_vel, axis=-1) / dt
     cum = np.cumsum(np.where(alive, h_speed, 0.0), axis=0)
     path = np.full((t_max, envs), np.inf)
-    span = np.full((t_max, envs), np.inf)
+    box = np.full((t_max, envs), np.inf)
     if t_max > win:
-        path[win:] = cum[win:] - cum[:-win]
-        span[win:] = np.linalg.norm(tr.human[win:] - tr.human[:-win], axis=-1)
+        views = np.lib.stride_tricks.sliding_window_view(tr.human, win + 1, axis=0)
+        extent = (views.max(-1) - views.min(-1)).max(-1)  # [T - win, E]
         valid = alive[win:]
-        path[win:] = np.where(valid, path[win:], np.inf)
-        span[win:] = np.where(valid, span[win:], np.inf)
+        path[win:] = np.where(valid, cum[win:] - cum[:-win], np.inf)
+        box[win:] = np.where(valid, extent, np.inf)
     out["human_static"] = enough & (path < 5.0).any(0)
-    out["human_circling"] = enough & ((path > 40.0) & (span < 8.0) & (tr.inside < 0)).any(0)
+    out["human_circling"] = enough & ((path > 40.0) & (box < CIRCLE_BOX_M) & (path < np.inf)).any(0)
     mean_speed = np.where(alive[..., None], z_speed, 0.0).sum(0) / np.maximum(length, 1)[:, None]
     slow = mean_speed < 0.2 * tr.zombie_speed_mps
     out["zombies_idle"] = enough & (slow.mean(-1) > 0.5)
@@ -314,8 +326,8 @@ def analyze(tr: Trajectories) -> dict[str, np.ndarray]:
     packed = (np.linalg.norm(tr.zombies - centroid, axis=-1) <= 3.0).mean(-1) >= 0.75
     out["zombies_stacked"] = enough & (nanmean(packed.astype(np.float64), alive) > 0.5)
     out["door_toggling"] = window_sum(closes, round(30.0 / dt)).max(0) >= 6
-    adjacent = alive & (dist.min(-1) <= 5.0)
-    out["adjacent_no_catch"] = ~caught & (adjacent.sum(0) * dt >= WINDOW_S)
+    adjacent = alive & (dist.min(-1) <= TOUCH_M)
+    out["adjacent_no_catch"] = ~caught & (adjacent.sum(0) * dt >= TOUCH_S)
     return out
 
 

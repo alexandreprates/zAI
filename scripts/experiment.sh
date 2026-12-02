@@ -39,6 +39,9 @@ finish() {
   echo "== $run: final arena round"
   compose --profile train run --rm -T trainer \
     python -m arena.league --run-id "$run" --device cpu --once
+  echo "== $run: trajectory analysis"
+  compose --profile train run --rm -T trainer \
+    python -m arena.trajectory --run-id "$run" >/dev/null
   echo "== $run: run report"
   if [[ -e "$out" ]]; then
     out="docs/reports/$run.generated.md"

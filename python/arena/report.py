@@ -222,6 +222,8 @@ def build(run_id: str, league_dir: Path, db: Path) -> dict[str, Any]:
     report["elo"] = [
         {k: elo[i][k] for k in ("id", "side", "steps", "elo", "elo_lo", "elo_hi")} for i in ids
     ]
+    trajectory = league_dir / "trajectory.json"
+    report["trajectory"] = json.loads(trajectory.read_text()) if trajectory.is_file() else None
     return report
 
 
@@ -332,6 +334,7 @@ def markdown(r: dict[str, Any]) -> str:
     ]
     for key, v in r["tactics"].items():
         lines.append(f"| `{key}` | {fmt(v['baseline'])} | {fmt(v['latest'])} |")
+    lines += trajectory_lines(r.get("trajectory"))
     lines += ["", "## Opponents the learners played (pool)", ""]
     for side in ("human", "zombie"):
         games = ", ".join(
@@ -339,6 +342,39 @@ def markdown(r: dict[str, Any]) -> str:
         )
         lines.append(f"- {side} learner (games / its score): {games}")
     return "\n".join(lines) + "\n"
+
+
+def trajectory_lines(t: dict[str, Any] | None) -> list[str]:
+    """Trajectory analysis (`arena.trajectory`): the learned pair next to the scripted pair."""
+    if not t:
+        return ["", "## Trajectory analysis", "", "Not run (`python -m arena.trajectory`)."]
+    learned, scripted = t["pairs"]["learned"], t["pairs"]["scripted"]
+
+    def cell(v: dict[str, Any]) -> str:
+        if v["mean"] is None:
+            return "-"
+        return f"{v['mean']:.3f} [{v['lo']:.3f}, {v['hi']:.3f}]"
+
+    lines = [
+        "",
+        "## Trajectory analysis (docs/ARCHITECTURE.md 4.10.2 c)",
+        "",
+        f"{t['episodes_per_count']} episodes per zombie count {t['zombie_counts']}, the latest "
+        "snapshots against each other and the scripted pair on the same seeds; mean [95%]. "
+        "Geometry, not intent: read each row against the scripted column.",
+        "",
+        "| Metric | Learned | Scripted |",
+        "|---|---|---|",
+    ]
+    for key in learned:
+        lines.append(f"| `{key}` | {cell(learned[key])} | {cell(scripted[key])} |")
+    flagged = t.get("flagged", [])
+    lines += ["", f"Flagged learned episodes: {len(flagged)}."]
+    for item in [f for f in flagged if f.get("replay")]:
+        lines.append(
+            f"- replay `{item['replay']}` ({item['zombies']} zombies): {', '.join(item['flags'])}"
+        )
+    return lines
 
 
 def main() -> None:

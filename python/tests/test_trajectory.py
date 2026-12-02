@@ -99,9 +99,16 @@ def test_flags_catch_degenerate_episodes():
     m = analyze(make(still, parked, OUTCOME_TRUNCATED))
     assert m["human_static"][0] and m["zombies_idle"][0] and m["zombies_stacked"][0]
     assert not m["adjacent_no_catch"][0]
-    hugging = np.tile(np.array([[152.0, 150.0], [200.0, 200.0], [90.0, 90.0]]), (t, 1, 1))
+    hugging = np.tile(np.array([[151.0, 150.0], [200.0, 200.0], [90.0, 90.0]]), (t, 1, 1))
     m = analyze(make(still, hugging, OUTCOME_TRUNCATED))
-    assert m["adjacent_no_catch"][0], "a zombie 2 m away for the whole episode never catches"
+    assert m["adjacent_no_catch"][0], "a zombie 1 m away for the whole episode never catches"
+    lap = np.radians(np.arange(t) * 6.0)  # a 4 m circle walked for 150 s, 50 m per minute
+    circle = np.array([150.0, 150.0]) + 4.0 * np.stack([np.cos(lap), np.sin(lap)], axis=1)
+    m = analyze(make(circle, parked, OUTCOME_TRUNCATED))
+    assert m["human_circling"][0] and not m["human_static"][0]
+    walk = np.stack([100.0 + 0.5 * np.arange(t), np.full(t, 150.0)], axis=1)
+    m = analyze(make(walk, parked, OUTCOME_TRUNCATED))
+    assert not m["human_circling"][0] and not m["human_static"][0]
     closed = np.zeros((t, 1, 1, 2), dtype=bool)
     closed[10:60:4, 0, 0, 0] = True  # the front door closes again and again
     m = analyze(make(still, hugging, OUTCOME_TRUNCATED, door_closed=closed))
