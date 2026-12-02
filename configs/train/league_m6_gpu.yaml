@@ -27,7 +27,9 @@ seeds:
   - {side: zombie, path: /checkpoints/zombie/zombie-s0small-m5-distill/final.pt, id: zombie-m5}
   - {side: human, path: /checkpoints/human/human-s0-m4-distill/final.pt, id: human-m4}
 gate_every: 40
-gate_episodes: 128
+# 384 per count since 2026-12-02 (architect, two-seed analysis): the anchors sat within one or
+# two standard errors of their thresholds at 128.
+gate_episodes: 384
 # The probes train in a second process on the same GPU; next to the 6/9/12 league (~10 GB) they
 # do not fit a 12 GB card. Instead of running inline, a gate that needs them (a side that
 # converged without progress, docs/ARCHITECTURE.md 4.10.3) makes the trainer save and exit with
