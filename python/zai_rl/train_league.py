@@ -22,6 +22,7 @@ Outputs: learner checkpoints where the single-side trainers write them
 import argparse
 import json
 import logging
+import math
 import os
 import signal
 import subprocess
@@ -157,6 +158,7 @@ class LeagueConfig:
     # `zombie_counts` and `total_steps`, without a gate.
     stages: list[StageSpec] = field(default_factory=list)
     gate_every: int = 20  # iterations between gate checks, after a stage's minimum budget
+    gate_settle_caps: float = 2.0  # episode caps without gate checks after a stage start or resume
     gate_episodes: int = 128  # per zombie count, for the anchors and the baselines
     # Run both exploitability probes at a gate check once every other condition passes, unless
     # the latest probe of the stage is younger than `probe_max_age_steps`.
@@ -839,6 +841,11 @@ class League:
         obs = env.reset()
         per_iter = cfg.human.rollout * env.num_envs
         decision_s = self.env_cfg["dt_s"] * self.env_cfg["action_repeat"]
+        # Every match starts together here (stage start or resume), so the first episodes to end
+        # are the quick catches and `s_z` reads high: no gate check until two episode caps passed.
+        settled_at = self.iteration + math.ceil(
+            cfg.gate_settle_caps * self.env_cfg["episode_cap_s"] / (decision_s * cfg.human.rollout)
+        )
         window: deque = deque()  # group A (outcome, length_s, stats) of the guard window
         a_rows = env.kind == "A"
         timer.take()
@@ -974,6 +981,7 @@ class League:
                 self.tracker is not None
                 and self.steps - self.stage_start >= st.min_steps
                 and self.iteration % cfg.gate_every == 0
+                and self.iteration >= settled_at
             )
             t_eval = time.time()
             if gate_due:

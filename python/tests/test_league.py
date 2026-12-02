@@ -238,6 +238,7 @@ def test_a_gate_that_needs_probes_exits_and_passes_after_them(tiny_cfg, tmp_path
         "device": "cpu",
         "eval_every": 0,
         "gate_every": 2,
+        "gate_settle_caps": 0,
         "gate_episodes": 2,
         "checkpoint_every": 100,
         "probe_exit": True,
@@ -462,6 +463,7 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
         "device": "cpu",
         "eval_every": 0,
         "gate_every": 2,
+        "gate_settle_caps": 0,
         "gate_episodes": 2,
         "checkpoint_every": 100,
         "stages": [
@@ -515,3 +517,46 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
     main()
     held = torch.load(tmp_path / "ckpt" / "league" / "hold" / "league.pt", weights_only=False)
     assert held["stage_index"] == 0 and held["steps"] == 6 * 16 * 8
+
+
+def test_gate_checks_wait_for_the_matches_to_desynchronize(tiny_cfg, tmp_path, monkeypatch):
+    """Right after a start every match is young, so `s_z` over-counts catches: no gate check."""
+    path = tmp_path / "a.yaml"
+    path.write_text(yaml.safe_dump(tiny_cfg))
+    checks = []
+    monkeypatch.setattr(
+        train_league.League, "check_gate", lambda self: checks.append(self.iteration) or {}
+    )
+    cfg = {
+        "num_envs": 8,
+        "zombie_counts": [2],
+        "total_steps": 6 * 16 * 8,
+        "num_threads": 1,
+        "device": "cpu",
+        "eval_every": 0,
+        "gate_every": 1,
+        "checkpoint_every": 100,
+        "stages": [
+            {
+                "name": "a",
+                "env_config": str(path),
+                "zombie_counts": [2],
+                "min_steps": 0,
+                "max_steps": 10**9,
+                "gate": {"consecutive": 99},
+            }
+        ],
+        "league": {"guard_window": 1, "snapshot_every_steps": 10**9},
+        "human": {"rollout": 16, "bptt": 8, "minibatches": 2, "epochs": 1, "hidden": 16},
+        "zombie": {"rollout": 16, "bptt": 8, "minibatches": 2, "epochs": 1, "hidden": 16},
+    }
+    cfg_path = tmp_path / "league.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    monkeypatch.setenv("ZAI_CHECKPOINT_DIR", str(tmp_path / "ckpt"))
+    monkeypatch.setenv("ZAI_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("ZAI_DATA_DIR", raising=False)
+    monkeypatch.delenv("ZAI_SERVER_URL", raising=False)
+    monkeypatch.setattr(sys, "argv", ["league", "--config", str(cfg_path), "--run-id", "settle"])
+    main()
+    # 10 s caps and 8 s per iteration: two caps are over from iteration 3.
+    assert checks == [3, 4, 5, 6]

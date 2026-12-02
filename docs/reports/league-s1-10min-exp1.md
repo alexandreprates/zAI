@@ -231,3 +231,17 @@ Tooling and evaluation (free, 4.10.4), in order of value:
 - **Flagged replays:** `league-s1-10min-exp1-flag-*`, same yes / no as for the 75 m runs.
 - No perception change, no new reward term and no gate threshold change is proposed.
 
+## Follow-up: door-close noise radius probe (2026-12-02)
+
+The architect's probe 1 and 2, evaluation only (the policies were trained with the 200 m radius): h0004 against z0004 on `configs/env/s1.yaml` (100 m, 5 min episodes), 1024 episodes per zombie count (8, 12, 16) and arm on the same seeds, with `noise.door_close_radius_m` overridden.
+
+| Door-close radius | Survived, baseline | Survived, close-door masked | Survival lost without doors [95%] |
+|---|---|---|---|
+| 200 m (the rule) | 0.765 | 0.755 | +1.0 pt [-1.1, +3.2] |
+| 50 m | 0.753 | 0.751 | +0.2 pt [-2.0, +2.4] |
+| 20 m | 0.757 | 0.754 | +0.3 pt [-1.8, +2.5] |
+
+- The radius does not change the door effect for these policies: zero within the interval at every radius. This does not support the hypothesis that the 200 m close noise is what makes doors useless; it cannot rule out that a human trained with a smaller radius would learn to use them.
+- At 5 minutes the door cost seen at 10 minutes (-3.3 pts) is not there: the fourth reading of H3 is again zero.
+- Same pair, 5 min against 10 min (ablation baseline above): survived 0.765 against 0.571, caught 0.201 against 0.359, starved 0.034 against 0.071. Close to half of the catches of the 10-minute game happen after the fifth minute.
+
