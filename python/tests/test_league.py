@@ -324,6 +324,7 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
                 "env_config": str(path_b),
                 "zombie_counts": [2, 3],
                 "max_steps": 2 * 16 * 8,
+                "num_envs": 6,  # fewer matches than the league's 8
             },
         ],
         "league": {"guard_window": 1, "snapshot_every_steps": 10**9},
@@ -342,7 +343,9 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
     assert state["stage_index"] == 1
     assert [h["result"] for h in state["history"]] == ["passed", "completed"]
     assert state["history"][0]["end"] == 2 * 16 * 8, "the gate passed at its first check"
-    assert state["steps"] == 4 * 16 * 8
+    # Stage b runs 6 matches: 3 iterations of 16 * 6 steps to pass its 2 * 16 * 8 budget.
+    assert state["steps"] == 2 * 16 * 8 + 3 * 16 * 6
+    assert state["iteration"] == 2 + 3
     finals = [e["id"] for e in state["pool"]["entries"]["human"] if e["source"] == "stage_final"]
     assert finals == ["human-a-final"], "the pool restarts from the previous stage's finals"
     assert state["starters"]["zombie"] == "zombie-a-final"

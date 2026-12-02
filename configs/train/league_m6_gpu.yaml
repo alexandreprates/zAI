@@ -63,9 +63,13 @@ stages:
       elo_gain: 100
       probe_gap_max: 0.2
   # S1 -> S2 is reported, not required for M6 (4.8.8): the run ends at S1's maximum budget.
+  # S1 is the verdict map (docs/ARCHITECTURE.md 4.10, user decision of 2026-12-02): 300 m with
+  # 8/12/16 zombies in 768 matches, which keeps about the 6.9 k zombie agents of the s0_small
+  # stage (1024 matches would need an estimated 13 GB on the 12 GB card).
   - name: s1
     env_config: configs/env/s1.yaml
     zombie_counts: [8, 12, 16]
+    num_envs: 768
     min_steps: 200000000
     max_steps: 500000000
     gate:

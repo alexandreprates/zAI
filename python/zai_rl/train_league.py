@@ -109,6 +109,9 @@ class StageSpec:
     min_steps: int = 0
     max_steps: int = 100_000_000
     gate: GateSpec | None = None
+    # Parallel matches of this stage (None: the league's `num_envs`). Larger zombie counts need
+    # fewer matches to keep the number of zombie agents, and with it the GPU memory, in bounds.
+    num_envs: int | None = None
 
 
 @dataclass
@@ -190,7 +193,18 @@ class LeagueConfig:
                 if "balance" in gate:
                     gate["balance"] = tuple(gate["balance"])
                 gate = GateSpec(**gate)
-            stages.append(StageSpec(**st, gate=gate))
+            stage = StageSpec(**st, gate=gate)
+            if stage.num_envs is not None:
+                rows = sum(
+                    g.num_envs
+                    for g in league_groups(
+                        stage.num_envs, stage.zombie_counts, lg.get("shares", LeagueParams.shares)
+                    )
+                    if g.kind in "AB"
+                )
+                # Same divisibility check as the learners' own configs.
+                PPOConfig(**{**human.__dict__, "num_envs": rows})
+            stages.append(stage)
         return cls(
             **raw,
             league=LeagueParams(**lg),
@@ -307,7 +321,9 @@ class League:
     def _build_stage(self) -> None:
         st = self.stage
         self.env_cfg = load_config(resolve(st.env_config), env_overrides=False)
-        self.groups = league_groups(self.cfg.num_envs, st.zombie_counts, self.cfg.league.shares)
+        self.groups = league_groups(
+            st.num_envs or self.cfg.num_envs, st.zombie_counts, self.cfg.league.shares
+        )
         self.env = MatchTrainingEnv(
             self.env_cfg, self.groups, self.cfg.seed + 7919 * self.stage_index, self.cfg.num_threads
         )
