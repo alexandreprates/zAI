@@ -14,5 +14,9 @@ def test_parallel_seeding(small_config):
 def test_human_info_carries_action_mask(small_config):
     env = ZaiParallelEnv(small_config)
     _, infos = env.reset(seed=3)
-    assert infos["human"]["action_mask"].shape == (20,)
+    move, interact = infos["human"]["action_mask"]
+    assert move.shape == (17,) and interact.shape == (3,)
+    assert env.action_space("human").contains(
+        env.action_space("human").sample(mask=infos["human"]["action_mask"])
+    )
     assert set(env.agents) == {"human", "zombie_0", "zombie_1", "zombie_2", "zombie_3"}

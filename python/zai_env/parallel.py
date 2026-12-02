@@ -1,7 +1,8 @@
 """PettingZoo `ParallelEnv` over a single `zai_sim.Env` (API compliance, debugging, 3rd-party libs).
 
 Agents: `human` and `zombie_0 .. zombie_{N-1}`. The human's action is `(movement, interact)`;
-its action mask is in `infos["human"]["action_mask"]`. All agents end together.
+its action mask is in `infos["human"]["action_mask"]` as one int8 array per action dimension, the
+form `MultiDiscrete.sample(mask=...)` takes. All agents end together.
 """
 
 import json
@@ -80,5 +81,9 @@ class ZaiParallelEnv(ParallelEnv):
     def _infos(self, outcome: int) -> dict[str, dict[str, Any]]:
         infos: dict[str, dict[str, Any]] = {a: {"outcome": OUTCOMES[outcome]} for a in self.agents}
         if "human" in infos:
-            infos["human"]["action_mask"] = self._env.human_mask()
+            mask = np.asarray(self._env.human_mask()).astype(np.int8)
+            infos["human"]["action_mask"] = (
+                mask[: zai_sim.MOVE_ACTIONS],
+                mask[zai_sim.MOVE_ACTIONS :],
+            )
         return infos

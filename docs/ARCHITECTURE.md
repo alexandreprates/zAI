@@ -12,6 +12,7 @@
   - Q5: pilot runs locally (macOS, CPU-only containers); full training later moves to a Linux server with an NVIDIA Tesla P100 (see section 6).
   - Q6: surviving to the 20 min cap counts as a human win in evaluation.
   - P100 server: 24 CPU cores, 64 GB RAM.
+  - Definition of done and operating rules (2026-12-02): section 4.10. The verdict map is stage S1 (300 m), not the 500 m PRD map.
   - Q7 (after the M2 balance sweep): zombie speed raised from 0.5 to 0.7 m/s in the PRD; then human vision narrowed to a 120-degree frontal field of view, with defaults of 20 zombies and 120 food (scripted bots: ~12% caught, ~48% starved, ~39% survived).
 
 ---
@@ -307,13 +308,13 @@ Stages are advanced by gates measured in the arena against the fixed scripted bo
 
 Within a stage, `noise_localization_sigma` goes 0 -> 0.05. Starting houses/food counts scale with area so densities stay close to S2.
 
-**Revised for M6 (section 4.8.1, proposed):** the curriculum starts at the warm-up stage `s0_small`; the gates become relative to scripted baselines measured at stage start (the absolute "> 60% caught" S0 zombie gate is out of reach: learned zombies caught 1-3.6% on S0), plus balance, forgetting, Elo and exploitability conditions; S0 trains with 4/6/8 zombies; S1 gets 45 food and 8/12/16 zombies. The S2 range above (6-16) predates the default of 20 zombies and should be revisited in M8 (e.g. 12-24 around `ZAI_ZOMBIE_COUNT`).
+**Revised for M6 (section 4.8.1, proposed):** the curriculum starts at the warm-up stage `s0_small`; the gates become relative to scripted baselines measured at stage start (the absolute "> 60% caught" S0 zombie gate is out of reach: learned zombies caught 1-3.6% on S0), plus balance, forgetting, Elo and exploitability conditions; S0 trains with 4/6/8 zombies; S1 gets 45 food and 8/12/16 zombies. The S2 range above (6-16) predates the default of 20 zombies and should be revisited in M8 (e.g. 12-24 around `ZAI_ZOMBIE_COUNT`). Since 2026-12-02 (section 4.10) S1 is the verdict map and S2 is optional.
 
 Budget estimate: S0 ~200 M env steps, S1 ~500 M, S2 1-3 B. At ~70 k env steps/s (section 5.1) that is roughly 1 h, 2 h and 4-12 h respectively on one GPU plus 16-32 CPU cores. On the target P100 server (24 cores, 64 GB RAM) the estimate stays at ~60-100 k env steps/s end-to-end, so S2 takes roughly 3-14 h; measure in M4 before committing to S2 budgets. **Measured in M4:** ~25 k env steps/s end-to-end on the P100 with 1024 envs and 20 simulation threads (section 4.1), about 3x below the estimate, so S1 takes ~6 h and S2 ~11-33 h at the current throughput. Where the time goes (rollout with CPU inference vs the PPO update on the GPU) has not been profiled yet; do it before S1/S2 budgets are committed.
 
 ### 4.5 Evaluation
 
-Run by the arena every 20 M env steps, on fixed seeds (500 episodes per matchup), at the PRD spec (S2) unless stated.
+Run by the arena every 20 M env steps, on fixed seeds (500 episodes per matchup), at the PRD spec (S2) unless stated. (Since 2026-12-02 the final verdict is measured on S1, not S2: section 4.10.)
 
 - **Fixed-opponent evaluation:** latest human vs scripted zombies and vs a frozen "reference" zombie checkpoint per stage; latest zombies vs scripted human and vs a reference human.
 - **Elo:** match outcome is zombie win (catch), human win (survives cap) or draw (human starves). Cross-play between the last 10 snapshots of each side and the scripted bots (anchored at Elo 1000). Reported as Elo curves per side. (Section 4.8.6: cross-play is bipartite, so only one anchor can be fixed; the plan anchors the scripted zombies at 1000 and reports the scripted human's rating as a measured value.)
@@ -423,6 +424,8 @@ Gate `G(stage)` passes when every condition holds at two consecutive arena evalu
 | Elo: each side's latest snapshot vs its stage starter | +100, bootstrap 95% intervals not overlapping | same | same |
 | Exploitability probe gap (4.8.6), both sides | <= 20 pts | <= 20 pts | <= 20 pts |
 | Shaping | on | on | scale 0 for the last 100 M steps |
+
+**Superseded on 2026-12-02 (section 4.10.3):** the Elo row above (+100 over the stage starter) is replaced by "no regression, plus progress or convergence". The probe row is no longer an unconditional gate condition: a probe gap <= 20 pts is required only for a side that passes by convergence, and probes run sequentially with the trainer stopped. The S1 -> S2 column is no longer a step towards the final target: S1 is the verdict map and S2 is outside the definition of done (4.10.1).
 
 A gate is only evaluated after the stage's minimum budget. If it has not passed at the maximum budget, the league stops (it does not advance) and reports which conditions failed; that is a user decision point, not an automatic retry. On advancing: the learners keep their weights and `value_rms` (fresh optimizers, learning-rate schedule restarted), the pool is reset to the scripted bots plus the previous stage's final snapshots (protected, tagged with their stage), win-rate statistics are reset, the scripted baselines are re-measured, and Elo restarts as a separate table per stage (ratings are not comparable across maps). The previous stage's final snapshots also become the fixed "reference" opponents of section 4.5 for the new stage.
 
@@ -607,6 +610,8 @@ Baselines for every metric: scripted vs scripted and random, measured at stage s
 7. **Tactics:** on the last stage reached, at least two P1 tactic metrics per side differ from the scripted baseline in the intended direction with non-overlapping 95% intervals (for example: more defensive closes and fewer risky pickups for the human; more encirclement at catch and higher search dispersion for the zombies).
 8. **Viewer:** the run page shows the Elo curves with intervals, anchors, gates, tactic charts with baselines, the cross-play heatmap and the snapshot table, live while the league runs.
 
+Note (2026-12-02): the project-level definition of done is section 4.10, measured on S1 (the verdict map); S2 is no longer its target. Criteria 4-7 above predate it: the gates of criterion 4 follow 4.10.3, and whether criteria 5-7 stay as written for closing M6 or are replaced by the checklist of 4.10.2 is open.
+
 #### 4.8.9 Staged rollout and de-risking before GPU runs
 
 1. **Before touching `obs.rs`** (CPU, minutes): dump v1 observations, states and actions for 3 episodes per stage config from the current build into `python/tests/fixtures/obs_v1.npz`. After v2 lands, re-simulate the same seeds and actions and check `adapt_v1(v2) == v1` (atol 1e-5 on `s0_small`; door deltas beyond 100 m excepted on S0). This is the only cheap way to prove that the teachers see their own input distribution.
@@ -705,7 +710,7 @@ On no-go with D3 showing that no single-side setup improves against h0002 either
 
 **Results of `league-s0small-short8` (2026-12-01): go** (`docs/reports/league_s0small_short8.md`). short6 with zombies at 0.8 m/s, approved by the user. The zombie learner ended above its starter against the learned humans (caught vs h0003 0.370 -> 0.510, Elo 1375 [1355, 1403] -> 1455 [1432, 1484]) with the anchor at 0.89, the human learner was never frozen and still improved (Elo 1150 -> 1439), and `s_z` over the last 10 M was 0.416 (min 0.353). Only the zombie `approx_kl` (0.0017) missed its band. The user then adopted 0.8 m/s as the default zombie speed (2026-12-01: `ZAI_PRD.md`, `Config`, `configs/env/default.yaml`), so the stage configs now run at 0.8; the starters and seeds were distilled at 0.7 m/s. `league-s0small-long1` (same config, 100 M steps) was stopped at 29.9 M steps by the user's request in favour of short9.
 
-**Results of `league-s0small-short9` (2026-12-01): go, better than short8** (`docs/reports/league_s0small_short9.md`). short8 plus the spawn noise (`noise.spawn_noise`), requested by the user. The zombie learner improved with every snapshot (Elo 1409 [1384, 1435] -> 1554 [1529, 1583]; caught vs h0003 0.422 -> 0.604 and vs the newest human h0004 0.326 -> 0.492) without forgetting the human starter or the scripted human (anchor 0.92), while the human learner was never frozen and gained 350 Elo; `s_z` over the last 10 M was 0.532. Only the zombie `approx_kl` (0.0017) missed its band. Unlike at 0.7 m/s (short7), the spawn noise keeps helping once the human has adapted. The user then made the spawn noise a rule of the game (2026-12-01: `ZAI_PRD.md`, `noise.spawn_noise` on by default) and kept counts 6/9/12 on `s0_small`. `configs/train/league_m6_gpu.yaml` was updated with the short9 recipe (learners start from short9, probes off on the 12 GB card) and its first stage is being run for 100 M steps as `league-m6-stage1`; S0 and S1 have not been run with the new rules.
+**Results of `league-s0small-short9` (2026-12-01): go, better than short8** (`docs/reports/league_s0small_short9.md`). short8 plus the spawn noise (`noise.spawn_noise`), requested by the user. The zombie learner improved with every snapshot (Elo 1409 [1384, 1435] -> 1554 [1529, 1583]; caught vs h0003 0.422 -> 0.604 and vs the newest human h0004 0.326 -> 0.492) without forgetting the human starter or the scripted human (anchor 0.92), while the human learner was never frozen and gained 350 Elo; `s_z` over the last 10 M was 0.532. Only the zombie `approx_kl` (0.0017) missed its band. Unlike at 0.7 m/s (short7), the spawn noise keeps helping once the human has adapted. The user then made the spawn noise a rule of the game (2026-12-01: `ZAI_PRD.md`, `noise.spawn_noise` on by default) and kept counts 6/9/12 on `s0_small`. `configs/train/league_m6_gpu.yaml` was updated with the short9 recipe (learners start from short9, probes off on the 12 GB card) and its first stage is being run for 100 M steps as `league-m6-stage1`; S0 and S1 have not been run with the new rules. The gate of `league-m6-stage1` is to be judged under the rule of section 4.10.3 (2026-12-02), not under the +100 Elo and probe rows of 4.8.1.
 
 #### 4.8.10 Risks
 
@@ -721,7 +726,7 @@ On no-go with D3 showing that no single-side setup improves against h0002 either
 
 #### 4.8.11 Decisions
 
-Accepted by the user on 2026-11-27: the recommended option of each row below (D1 a, D2 a, D3 a, D4 a with b as an ablation, D5 a after M6.0, D6 a, D7 a, D8 a, D9 a).
+Accepted by the user on 2026-11-27: the recommended option of each row below (D1 a, D2 a, D3 a, D4 a with b as an ablation, D5 a after M6.0, D6 a, D7 a, D8 a, D9 a). D6 was revised on 2026-12-02 by section 4.10.3 (probes run sequentially at gate checks, with the trainer stopped).
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
@@ -917,6 +922,106 @@ Total ~10 days of development, no GPU time.
 | E12 | First-person view | (a) mode of the existing `Scene3D`: horizontal FOV 120 degrees, radial fog 70-100 m, only `seen_*` entities (new per-snapshot indices from `visible_zombies` / `visible_food`), x-ray toggle off by default, own noise in the HUD; (b) same camera, all entities rendered, relying on depth occlusion, fog and frustum (approximate, leaks around corners); (c) 90 degree FOV for comfort | (a) |
 | E13 | Branch | (a) `m7` from the current `m6` (needs layout v2 and the stats), merging `m6` into `m7` as M6 progresses; M7 merges to `main` with or after M6; (b) `m7` from `main` | (a) |
 
+### 4.10 Definition of done and operating rules
+
+Status: accepted by the user on 2026-12-02. This section says when the project's goal (emergent tactics on both sides) counts as reached, how a curriculum stage is passed, what may be changed without asking the user, and when to stop and ask. It supersedes the Elo-gain and probe conditions of the gates in 4.8.1, and S2 as the evaluation target of 4.5 and 4.8.8. Values marked [assumption] are working values that were not measured or decided; changing them is covered by 4.10.5.
+
+#### 4.10.1 Verdict map
+
+- **Map:** stage S1 (`configs/env/s1.yaml`: 300 m, 6 houses, 45 food, 75 m spawn, 10 min cap, zombie counts 8/12/16), with every shaping coefficient at 0. The user set the verdict map at 200-300 m because the 500 m PRD map is too large; S2 (500 m, 20 zombies, 20 min cap) is no longer the target of the definition of done, and running it is optional (M8).
+- **Shaping:** reward coefficients do not change what a frozen policy does at evaluation, so "shaping at 0" binds the training of the judged snapshots: they must come from an S1 phase with `human_food_shaping`, `zombie_distance_shaping` and `zombie_surround_shaping` at 0 for at least the last 100 M env steps [assumption, the value of the former S1 -> S2 gate row]. The reason is that the surround term pays for the geometry Z1 measures (4.8.9, change 3 of short3). The verdict evaluation uses the same zero-shaping config (to build, 4.10.8).
+- **Evaluation size** [assumption]: 1024 episodes per matchup on fixed seeds, split evenly over the counts 8/12/16 (one standard error is about 1.6 pts at p = 0.5, a 95% half-width about 3 pts); 4096 per arm for H3, whose 3 pt threshold is below what 1024 can resolve. Thresholds on a difference apply to the point estimate, and the 95% interval of the difference must exclude 0.
+- **Seeds:** the final verdict needs 2 training seeds, and both must pass.
+- **Milestones:** the same checklist is computed and reported at the end of every stage on that stage's map. Only the S1 result is the verdict.
+
+#### 4.10.2 Definition of done
+
+Done means: all four strength criteria, the tactic criteria for both sides, and the human judgement, on the verdict map, for both seeds. The strength criteria are named ST1-ST4 (the draft called them S1-S4, which collides with the stage names).
+
+**(a) Strength**
+
+| # | Criterion | Metric and where it is measured | Threshold | Instrumentation |
+|---|---|---|---|---|
+| ST1 | Each side beats the scripted opponent | `anchor/survived`, `anchor/caught` on the verdict map, baselines `b_*` from scripted vs scripted on the same seeds | Human: survived >= `b_survived` + 10 pts. Zombies: caught >= max(3 * `b_caught`, `b_caught` + 15 pts) with the Wilson lower bound above the baseline's upper bound (the S0 / S1 gate rule of 4.8.1) | Exists (trainer anchors, arena); the verdict config does not. The S1 baselines at 0.8 m/s with the spawn noise have not been measured |
+| ST2 | The final snapshot beats its stage starter | Arena cross-play (`crossplay.jsonl`): each side's final snapshot and its S1 starter against the last 3 opponent snapshots | Final >= starter + 5 pts of score | Exists |
+| ST3 | Not exploitable | Exploitability probe gap (4.8.6, `probes.jsonl`, `probe/<side>_gap`), both sides | <= 20 pts (accepted value, 4.8.1) | Exists; cannot run next to the league on the 12 GB card, see 4.10.3 |
+| ST4 | Learned vs learned is a contest | Final human vs final zombies: `s_z = caught + 0.5 * starved`, and the starved share | `s_z` in [0.25, 0.75]; starved <= 25% [assumption] | Exists |
+
+**(b) Tactics.** A side passes with at least 2 of its 3 criteria (Z1-Z3 for the zombies, H1-H3 for the human). Unless a row gives its own threshold, the comparison is against the scripted-vs-scripted baseline on the same seeds, in the stated direction, with non-overlapping 95% intervals. Measured in learned-vs-learned matches of the final snapshots.
+
+| # | Criterion | Metric | Comparison | Instrumentation |
+|---|---|---|---|---|
+| Z1 | Encirclement | `zombie/encircled_fraction` and `zombie/catch_sectors` (`arena.tactics`) | Both above scripted | Exists. Not met on `s0_small` in short9 (0.15 -> 0.14) |
+| Z2 | Spread search | `zombie/quiet_dispersion_m` | Above scripted | Exists (27 -> 33 m in short9) |
+| Z3 | Noise response and door coverage | The P2 zombie metrics of 4.8.6: fraction of hearers that close >= 5 m on the source within 10 s; fraction of the human's time in a house with both doors covered within 10 m | Both above scripted | Must be built (Rust counters, `STATS_LAYOUT`, `arena.tactics`) |
+| Z4 | Team play (reported, not one of the three) [assumption] | Mixed-team ablation: caught by a fully learned team vs the same count with half of the zombies scripted, against the final human | Learned team >= mixed team + 5 pts | Must be built (approved) |
+| H1 | Noise discipline | `human/risky_pickup_fraction` (always 1.0 on the 75 m map, informative from S0 on) | Below scripted | Exists |
+| H2 | Food management | `human/mean_carried`, `human/heavy_fraction`, starved share | `mean_carried` <= 1, `heavy_fraction` < 2%, starved <= 25% [assumption] | Exists (`mean_carried` 0.27 today) |
+| H3 | Doors and houses matter | Survival of the final human against the final zombies with and without the close-door action masked at evaluation, same seeds | Survival drops >= 3 pts with the mask | Forced-mask evaluation must be built (approved) |
+
+H3 is a real criterion and cannot be waived or dropped from the count: the user has seen encirclements in replays from which the human escaped by closing a door. `human/defensive_closes_per_episode` and `human/inside_fraction` are reported next to it as context.
+
+**(c) Human judgement.** At each stage end the user watches 10 fixed-seed learned-vs-learned replays (the training replay export already writes them) and answers two yes/no questions: do the zombies visibly approach from several directions or cut off escape routes; does anything look like an exploit the metrics miss. The answers go into the stage report. The final verdict needs yes / no [assumption: the draft did not say what a "no" on the first question means].
+
+#### 4.10.3 Stage gates
+
+A gate `G(stage)` keeps the anchor, balance and no-forgetting conditions of 4.8.1 with their thresholds, the minimum / maximum budgets, and the rule that a gate failing at its maximum budget stops the league. The Elo row (+100 over the stage starter) and the way the probe row is applied are replaced by:
+
+1. **No regression:** each side's latest snapshot is not below its stage starter head-to-head, i.e. >= starter - 3 pts of score against the last 3 opponent snapshots.
+2. **Progress or convergence**, per side:
+   - progress: >= +5 pts over the starter against the same opponents, or +50 Elo with non-overlapping bootstrap intervals; or
+   - convergence: three consecutive snapshots (30 M env steps) whose scores against those opponents stay within noise (inside each other's 95% intervals [assumption]).
+3. **Convergence only counts with a probe gap <= 20 pts** on that side. A side that passes by progress does not need a probe at intermediate gates; ST3 always needs both probes.
+4. **Probes run sequentially.** When a gate check has every other condition green and a probe is needed, the trainer checkpoints and exits, both probes run alone on the GPU, and the league resumes with `--resume .../league.pt`. Cost: about 1 GPU hour per check [assumption, not measured on the RTX 3060; 4.8.1 measured ~20 min per side on the P100]. This revises decision D6 (4.8.11): the periodic probe every 200 M steps stays off while the league and a probe do not fit the card together.
+
+`league-m6-stage1` and every later stage are judged under this rule.
+
+#### 4.10.4 Autonomy boundary
+
+**Free, without consulting the user** (stated in the run report with the reason):
+- optimizer and PPO / MAPPO hyperparameters, entropy schedules, network width;
+- PFSP, pool, guard and group-share settings;
+- coefficients of existing shaping terms, including turning them off;
+- run length, evaluation sizes, new metrics and ablation tooling;
+- zombie counts of intermediate stages, within the accepted sets.
+
+**Always the user's decision:**
+- any PRD or game-rule constant;
+- what an agent may perceive, including zombie-to-zombie messages and any observation layout bump;
+- new reward terms that pay for a behaviour the definition of done measures;
+- changes to this section, to the gates' thresholds, or to the accepted decisions of 4.8.11 and 4.9.10;
+- adding, removing or redefining curriculum stages, and the verdict evaluation spec of 4.10.1;
+- deleting checkpoints or published data.
+
+#### 4.10.5 Budget and interruption
+
+GPU time is not limited, and no run needs a time budget approved. The user asks for an interruption when the machine is needed; the run is then stopped with its state saved (`league.pt`, pool, learner checkpoints) so that `--resume` continues it, and the stop is noted in the run report with the env step reached. The stage budgets in env steps (4.8.1) stay, because the gates depend on them.
+
+#### 4.10.6 Replication
+
+A second training seed is required when a verdict passes a gate or changes a default; when the effect is under 6 pts or the Elo intervals overlap; or when the result reverses an earlier verdict. A clear no-go does not need one. The final verdict always uses 2 seeds (4.10.1).
+
+#### 4.10.7 When to call the user
+
+- a stage gate passes, or fails at its maximum budget;
+- three no-go runs in a row on the same hypothesis;
+- a game-rule or perception change is proposed (4.10.4);
+- two seeds disagree;
+- a criterion looks unreachable by design;
+- replays show an exploit;
+- the verdict map does not fit the GPU.
+
+#### 4.10.8 To build
+
+None of this exists yet; the order follows what the next gate needs.
+
+1. **Gate change:** `python/zai_rl/league/gates.py` (`GateSpec`, `GateTracker`) and the `gate:` blocks of `configs/train/league_m6_gpu.yaml` (`elo_gain: 100`, `probe_gap_max`) implement 4.10.3 instead of the +100 Elo row, with `gate/*` margins for the new conditions.
+2. **Sequential-probe orchestration:** a small script that waits for the trainer's checkpoint-and-exit at a gate check, runs both probes (`arena.probe`), and restarts the league with `--resume`. The same checkpoint-and-exit path serves the interruptions of 4.10.5.
+3. **S1 verdict evaluation:** a zero-shaping S1 env config, the anneal or switch to it inside the S1 stage (the S1 shaping anneal of 4.8.1 is not implemented), and an arena entry that produces the 4.10.2 checklist as a report (1024 episodes, 4096 for H3).
+4. **Z3 metrics:** the P2 noise-response and door-coverage counters of 4.8.6, one Rust rule test each.
+5. **Z4 mixed-team ablation:** evaluation in which half of the zombies of a team act from the scripted bot.
+6. **H3 door-mask evaluation:** an evaluation option that masks the human's close-door action.
+
 ---
 
 ## 5. Communication protocols and data flow
@@ -1095,4 +1200,4 @@ Each milestone ends with something runnable through `docker compose` / `make` an
 | **M5 Zombie training** | MAPPO with shared params and centralized critic vs scripted human (S0) | Zombie catch rate beats the scripted zombie baseline on S0. |
 | **M6 Co-training + arena** (plan in section 4.8) | M6.0 throughput profiling; M6.1 observation layout v2 (constant normalization) with distilled starting checkpoints; M6.2 Rust episode tactic counters; M6.3 `MatchTrainingEnv` with env groups A/B/C in one league trainer, snapshot pool with PFSP and imbalance guard; M6.4 arena with cross-play Elo, anchors, exploitability probe and the viewer league panel; M6.5 curriculum gates `s0_small` -> S0 -> S1 | League passes the `s0_small` and S0 gates and advances automatically; on S1 both sides gain >= +100 Elo over their S1 starters against fixed anchors, without cycling (section 4.8.8); Elo, cross-play, gate and tactic metric panels in the viewer. |
 | **M7 gRPC agents + 3D view** (plan in section 4.9, CPU-only, in parallel with M6) | M7.0 `agent.proto`, tonic listener on 50051, `GetInfo`, Python stubs; M7.1 remote sides in the match loop (lockstep), `CreateMatch` / `Play`; M7.2 `zai_agent` client, `make play`, obs parity test; M7.3 realtime mode, token/TLS exposure, CPU `arena` container and league showcase; M7.4 first-person mode of the 3D view with per-snapshot visibility; M7.5 acceptance | Arena drives a live server match with two checkpoints over gRPC; obs parity with training verified by a hash test; 3D view follows the human. Made concrete in section 4.9.8: per-tick obs/state hashes bit-equal to `zai_sim.Env` on the same seed and actions, version mismatches refused, lockstep and realtime modes, first-person view from the human's position and heading showing only what the human sees, live and in replays. |
-| **M8 Full spec runs** | S2 training at PRD values, long runs, ablations (zombie communication, noise sigma, respawn) | Report on emergent tactics using section 4.5 metrics vs baselines. |
+| **M8 Full spec runs** | S2 training at PRD values, long runs, ablations (zombie communication, noise sigma, respawn) | Report on emergent tactics using section 4.5 metrics vs baselines. Optional since 2026-12-02: the definition of done (section 4.10) is measured on S1. |
