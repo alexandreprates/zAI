@@ -398,3 +398,13 @@ def test_league_advances_through_stages_when_the_gate_passes(tiny_cfg, tmp_path,
     assert state["starters"]["zombie"] == "zombie-a-final"
     pool = json.loads((tmp_path / "ckpt" / "league" / "st" / "pool.json").read_text())
     assert pool["stage"]["name"] == "b" and pool["stage"]["zombie_counts"] == [2, 3]
+    # With --hold-stage the gate still passes but the league stays on stage a.
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["league", "--config", str(cfg_path), "--run-id", "hold", "--hold-stage"]
+        + ["--total-steps", str(6 * 16 * 8)],
+    )
+    main()
+    held = torch.load(tmp_path / "ckpt" / "league" / "hold" / "league.pt", weights_only=False)
+    assert held["stage_index"] == 0 and held["steps"] == 6 * 16 * 8

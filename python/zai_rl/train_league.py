@@ -125,6 +125,9 @@ class LeagueConfig:
     run_id: str | None = None
     env_config: str = "configs/env/s0_small.yaml"
     stage: str = "s0_small"
+    # Keep training on the current stage when its gate passes (the gate is still checked and
+    # logged): advancing is then a separate decision, e.g. after a replication seed.
+    hold_stage: bool = False
     zombie_counts: list[int] = field(default_factory=lambda: [3, 6, 9])
     num_envs: int = 1024
     total_steps: int = 100_000_000
@@ -941,6 +944,9 @@ class League:
             if gate_due:
                 hs_.update(self.check_gate())
                 passed = self.tracker.streak >= self.tracker.spec.consecutive
+                if passed and cfg.hold_stage:
+                    log.info("stage %s: gate passed at %d steps, holding", st.name, self.steps)
+                    passed = False
             elif cfg.eval_every and self.iteration % cfg.eval_every == 0:
                 hs_.update(self.anchors())
             if cfg.probe_every_steps and self.steps - self.last_probe >= cfg.probe_every_steps:
@@ -1014,11 +1020,21 @@ def main() -> None:
     parser.add_argument("--total-steps", type=int)
     parser.add_argument("--device")
     parser.add_argument("--resume", type=Path, help="league.pt to resume from")
+    parser.add_argument("--seed", type=int, help="replication seed instead of the config's")
+    parser.add_argument(
+        "--hold-stage", action="store_true", help="do not advance when the stage gate passes"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = LeagueConfig.load(
         resolve(str(args.config)),
-        {"run_id": args.run_id, "total_steps": args.total_steps, "device": args.device},
+        {
+            "run_id": args.run_id,
+            "total_steps": args.total_steps,
+            "device": args.device,
+            "seed": args.seed,
+            "hold_stage": args.hold_stage or None,
+        },
     )
     run_id = cfg.run_id or time.strftime("league-%Y%m%d-%H%M%S")
     device = torch.device(

@@ -3,7 +3,7 @@
 # report and the push to the Hugging Face Hub. Run from the repository root (`make experiment`).
 #
 #   scripts/experiment.sh run --run-id ID --config configs/train/<file>.yaml \
-#       [--total-steps N] [--resume] [--no-push] [--cpu]
+#       [--total-steps N] [--seed N] [--hold-stage] [--resume] [--no-push] [--cpu]
 #   scripts/experiment.sh stop ID      # save the state and stop (resume later with --resume)
 #   scripts/experiment.sh finish ID    # final arena round, report and push of a finished run
 #
@@ -64,12 +64,14 @@ case "$command" in
     finish "$1" 1
     ;;
   run)
-    run="" config="" steps="" resume=0 push=1
+    run="" config="" steps="" resume=0 push=1 extra=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --run-id) run="$2"; shift 2 ;;
         --config) config="$2"; shift 2 ;;
         --total-steps) steps="$2"; shift 2 ;;
+        --seed) extra+=(--seed "$2"); shift 2 ;;
+        --hold-stage) extra+=(--hold-stage); shift ;;
         --resume) resume=1; shift ;;
         --no-push) push=0; shift ;;
         --cpu) export ZAI_CPU=1; shift ;;
@@ -82,6 +84,7 @@ case "$command" in
     args=(--config "/app/$config" --run-id "$run")
     [[ -n "$steps" ]] && args+=(--total-steps "$steps")
     [[ "$resume" == 1 ]] && args+=(--resume "/checkpoints/league/$run/league.pt")
+    args+=(${extra[@]+"${extra[@]}"})
 
     mkdir -p logs/experiments
     log="logs/experiments/$run.log"
