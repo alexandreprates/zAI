@@ -345,6 +345,7 @@ def test_an_interrupt_saves_the_state_and_exits_for_a_resume(tiny_cfg, tmp_path,
         "league_s0small_gpu.yaml",
         "league_s0small_short3_gpu.yaml",
         "league_m6_gpu.yaml",
+        "league_s1_10min_gpu.yaml",
     ],
 )
 def test_league_configs_load(name):

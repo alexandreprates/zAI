@@ -1,0 +1,13 @@
+# S1 (the default 100 x 100 m game with the training shaping) with 10 min episodes instead of 5:
+# experiment requested by the user on 2026-12-02 to see how the models behave in longer matches.
+# Kept in sync with s1.yaml by hand.
+map_size_m: 100.0
+house_count: 4
+zombie_count: 12
+food_count: 50
+episode_cap_s: 600.0
+min_spawn_distance_m: 35.0
+reward:
+  human_food_shaping: 1.0
+  zombie_distance_shaping: 0.5
+  zombie_step_penalty: 0.0
