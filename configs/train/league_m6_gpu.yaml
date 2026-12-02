@@ -1,7 +1,7 @@
-# M6 full run on the GPU server (docs/ARCHITECTURE.md sections 4.8.1 and 4.8.9 step 7): the
-# curriculum s0_small -> S0 -> S1 with the gates of 4.8.1, from the distilled starters. A gate
-# that fails at its stage's maximum budget stops the run (a user decision point, not a retry).
-# Both exploitability probes run at every gate check (about 20 min each) and every 200 M steps.
+# M6 full run (docs/ARCHITECTURE.md sections 4.8.1, 4.8.9 and 4.10): the curriculum s0_small ->
+# S1 -> S1 without shaping with the gates of 4.10.3, from the learners of league-s0small-short9.
+# A gate that fails at its stage's maximum budget stops the run (a user decision point, not a
+# retry). A gate that needs the exploitability probes exits for them (`probe_exit`).
 # The top-level env_config / zombie_counts are only used for the learners' sizes.
 #
 # Updated on 2026-12-01 with the recipe of league-s0small-short9 (the first short leagues that
@@ -14,7 +14,7 @@ env_config: configs/env/s0_small_surround.yaml
 zombie_counts: [6, 9, 12]
 stage: s0_small
 num_envs: 1024
-total_steps: 1400000000
+total_steps: 700000000
 seed: 0
 num_threads: 20
 torch_threads: 4
@@ -48,29 +48,15 @@ stages:
       balance: [0.2, 0.8]
       forgetting_min: 0.55
       probe_gap_max: 0.2
-  - name: s0
-    env_config: configs/env/s0.yaml
-    zombie_counts: [4, 6, 8]
-    min_steps: 100000000
-    max_steps: 500000000
-    gate:
-      survived_min: 0.6
-      survived_over_baseline: 0.1
-      caught_times_baseline: 3
-      caught_over_baseline: 0.15
-      caught_ci_above_baseline: true
-      balance: [0.2, 0.8]
-      forgetting_min: 0.55
-      probe_gap_max: 0.2
-  # S1 is the verdict map (docs/ARCHITECTURE.md 4.10, user decision of 2026-12-02): 300 m with
-  # 8/12/16 zombies in 768 matches, which keeps about the 6.9 k zombie agents of the s0_small
-  # stage (1024 matches would need an estimated 13 GB on the 12 GB card).
+  # S1 is the verdict map (docs/ARCHITECTURE.md 4.10.1, user decisions of 2026-12-02): the
+  # 100 m default game with 8/12/16 zombies in 768 matches, which keeps the 6.9 k zombie agents
+  # of the s0_small stage. The former S0 stage (150 m) is gone: it is larger than the verdict map.
   - name: s1
     env_config: configs/env/s1.yaml
     zombie_counts: [8, 12, 16]
     num_envs: 768
-    min_steps: 200000000
-    max_steps: 500000000
+    min_steps: 100000000
+    max_steps: 300000000
     gate:
       survived_min: 0.6
       survived_over_baseline: 0.1

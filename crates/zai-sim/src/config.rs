@@ -127,15 +127,15 @@ pub enum ZombieShapingMode {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            map_size_m: 500.0,
-            house_count: 10,
-            zombie_count: 20,
-            food_count: 120,
+            map_size_m: 100.0,
+            house_count: 4,
+            zombie_count: 12,
+            food_count: 50,
             food_respawn_interval_s: Some(60.0),
-            episode_cap_s: 1200.0,
+            episode_cap_s: 300.0,
             dt_s: 0.1,
             action_repeat: 5,
-            min_spawn_distance_m: 150.0,
+            min_spawn_distance_m: 35.0,
             entity_radius_m: 0.3,
             pickup_range_m: 1.5,
             door_range_m: 2.0,
@@ -228,6 +228,21 @@ impl std::fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl Config {
+    /// The original PRD game: 500 x 500 m, 10 houses, 120 food, 20 zombies, 20 min episodes.
+    /// The default game is the 100 m one since 2026-12-02; tests and benchmarks that arrange
+    /// positions on the large map, or need episodes that last, start from this.
+    pub fn original() -> Self {
+        Self {
+            map_size_m: 500.0,
+            house_count: 10,
+            zombie_count: 20,
+            food_count: 120,
+            episode_cap_s: 1200.0,
+            min_spawn_distance_m: 150.0,
+            ..Self::default()
+        }
+    }
+
     /// Apply the PRD environment variables `ZAI_ZOMBIE_COUNT` and `ZAI_FOOD_COUNT`.
     pub fn with_env_overrides(mut self) -> Result<Self, ConfigError> {
         if let Some(v) = read_env_usize("ZAI_ZOMBIE_COUNT")? {

@@ -1,14 +1,14 @@
-# Curriculum stage S1 for M6 (docs/ARCHITECTURE.md sections 4.4 and 4.8.1, decision D8): a 300 m
-# map with 6 houses and 45 food packages (the S2 food density of 120 per 500 x 500 m), a 75 m
-# spawn distance and 10 min episodes. Training samples 8/12/16 zombies (the league's
-# `zombie_counts`); this value is the one used for evaluation. Shaping stays on (the planned
-# anneal over the last 40% of the stage is not implemented yet).
-map_size_m: 300.0
-house_count: 6
+# Curriculum stage S1, the verdict map (docs/ARCHITECTURE.md 4.10.1): the default 100 x 100 m
+# game (4 houses, 50 food, 5 min episodes, a 35 m spawn distance), written out so the stage does
+# not move with the defaults, plus the training shaping. Until 2026-12-02 S1 was a 300 m map with
+# 6 houses and 45 food. Training samples 8/12/16 zombies (the league's `zombie_counts`); this
+# value is the one used for evaluation.
+map_size_m: 100.0
+house_count: 4
 zombie_count: 12
-food_count: 45
-episode_cap_s: 600.0
-min_spawn_distance_m: 75.0
+food_count: 50
+episode_cap_s: 300.0
+min_spawn_distance_m: 35.0
 reward:
   human_food_shaping: 1.0
   zombie_distance_shaping: 0.5

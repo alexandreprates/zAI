@@ -1,8 +1,9 @@
 # Memory and throughput measurement of the S1 stage (docs/ARCHITECTURE.md 4.10, verdict map):
-# 300 m, 8/12/16 zombies in 768 matches on the RTX 3060 (12 GB), learners and league settings of
+# 8/12/16 zombies in 768 matches on the RTX 3060 (12 GB), learners and league settings of
 # league_m6_gpu.yaml, a few iterations only. Read `perf/gpu_peak_gb` and `perf/steps_per_s`.
-# Run with `make experiment ARGS="--run-id prof-league-s1-768 --config
-# configs/train/profile/league_s1.yaml --train-only --no-push"`.
+# Run with `make experiment ARGS="--run-id ID --config configs/train/profile/league_s1.yaml
+# --train-only --no-push"`. Measured on 2026-12-02 when S1 was the 300 m map: 5.65 GB peak,
+# ~6.7 k env steps/s (run prof-league-s1-768).
 env_config: configs/env/s1.yaml
 stage: s1
 zombie_counts: [8, 12, 16]

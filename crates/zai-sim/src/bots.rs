@@ -273,7 +273,7 @@ mod tests {
         let run = || {
             let cfg = Config {
                 episode_cap_s: 120.0,
-                ..Config::default()
+                ..Config::original()
             };
             let mut env = Env::new(cfg, 11).unwrap();
             let mut h = ScriptedHuman::new(1);

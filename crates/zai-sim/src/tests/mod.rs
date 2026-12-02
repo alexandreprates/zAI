@@ -18,7 +18,7 @@ pub(super) fn open_field(zombies: usize) -> Config {
         zombie_count: zombies,
         food_count: 0,
         food_respawn_interval_s: None,
-        ..Config::default()
+        ..Config::original()
     };
     cfg.human.vision_fov_deg = 360.0;
     cfg

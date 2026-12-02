@@ -561,7 +561,7 @@ mod layout_tests {
                 house_count: 1,
                 zombie_count: 1,
                 food_count: 1,
-                ..Config::default()
+                ..Config::original()
             };
             let mut env = Env::new(cfg, 5).unwrap();
             let house = env.map.houses[0].center;
@@ -600,7 +600,7 @@ mod layout_tests {
             house_count: 1,
             zombie_count: 1,
             food_count: 1,
-            ..Config::default()
+            ..Config::original()
         };
         let mut env = Env::new(cfg, 5).unwrap();
         let house = env.map.houses[0].center;
@@ -626,7 +626,7 @@ mod layout_tests {
             house_count: 0,
             zombie_count: 2,
             food_count: 1,
-            ..Config::default()
+            ..Config::original()
         };
         cfg.human.vision_fov_deg = 360.0;
         // Keep the heard slots to the walking noise checked below.

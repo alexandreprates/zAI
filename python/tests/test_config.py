@@ -21,7 +21,7 @@ def test_environment_variables_override_counts(monkeypatch):
     monkeypatch.setenv("ZAI_FOOD_COUNT", "99")
     cfg = load_config()
     assert (cfg["zombie_count"], cfg["food_count"]) == (7, 99)
-    assert load_config(env_overrides=False)["zombie_count"] == 20
+    assert load_config(env_overrides=False)["zombie_count"] == 12
 
 
 @pytest.mark.parametrize(

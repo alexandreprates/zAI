@@ -427,7 +427,7 @@ fn heard_noises_are_forgotten_after_thirty_seconds() {
 
 #[test]
 fn default_map_matches_the_prd() {
-    let env = make_env(Config::default());
+    let env = make_env(Config::original());
     assert_eq!(env.map.houses.len(), 10);
     assert_eq!(env.food.len(), 120);
     assert_eq!(env.zombies.len(), 20);
@@ -445,7 +445,7 @@ fn default_map_matches_the_prd() {
 
 #[test]
 fn observations_have_the_documented_sizes_and_are_finite() {
-    let mut env = make_env(Config::default());
+    let mut env = make_env(Config::original());
     let mut h = vec![0.0; HUMAN_OBS_DIM];
     let mut z = vec![0.0; ZOMBIE_OBS_DIM];
     let mut s = vec![0.0; STATE_DIM];
@@ -705,7 +705,7 @@ fn food_near_spawn_is_placed_around_the_human() {
         food_near_spawn_count: 3,
         food_near_spawn_radius_m: 15.0,
         min_spawn_distance_m: 25.0,
-        ..Config::default()
+        ..Config::original()
     };
     cfg.food_inside_house_fraction = 0.05;
     for seed in 0..20 {
@@ -727,10 +727,10 @@ fn food_near_spawn_is_placed_around_the_human() {
 
 #[test]
 fn food_near_spawn_disabled_keeps_the_generated_map() {
-    let base = Config::default();
+    let base = Config::original();
     let same = Config {
         food_near_spawn_radius_m: 40.0,
-        ..Config::default()
+        ..Config::original()
     };
     let a = Env::new(base, 3).unwrap();
     let b = Env::new(same, 3).unwrap();

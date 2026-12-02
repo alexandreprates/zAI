@@ -214,7 +214,7 @@ mod tests {
             house_count: 3,
             zombie_count: 9,
             food_count: 40,
-            ..Config::default()
+            ..Config::original()
         };
         let mut seen_any = (false, false);
         for seed in 0..10 {

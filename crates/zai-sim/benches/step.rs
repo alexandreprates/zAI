@@ -24,7 +24,7 @@ fn bench_step(c: &mut Criterion) {
     let mut group = c.benchmark_group("decision_step");
     group.throughput(Throughput::Elements(1));
 
-    let mut env = Env::new(Config::default(), 0).unwrap();
+    let mut env = Env::new(Config::original(), 0).unwrap();
     let mut rng = ChaCha8Rng::seed_from_u64(0);
     let mut zs = Vec::new();
     group.bench_function("physics_only", |b| {

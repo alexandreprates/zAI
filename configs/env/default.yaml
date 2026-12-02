@@ -1,15 +1,17 @@
-# Environment defaults from ZAI_PRD.md and docs/ARCHITECTURE.md (curriculum stage S2).
+# Environment defaults from ZAI_PRD.md: the 100 x 100 m game adopted on 2026-12-02 (4 houses,
+# 50 food, 12 zombies, 5 min; the original PRD game was 500 x 500 m with 10 houses, 120 food and
+# 20 zombies).
 # Keys mirror the Rust `Config` struct (crates/zai-sim/src/config.rs); unknown keys are rejected.
 # ZAI_ZOMBIE_COUNT and ZAI_FOOD_COUNT environment variables override the counts.
-map_size_m: 500.0
-house_count: 10
-zombie_count: 20
-food_count: 120
+map_size_m: 100.0
+house_count: 4
+zombie_count: 12
+food_count: 50
 food_respawn_interval_s: 60.0   # null disables respawn
-episode_cap_s: 1200.0
+episode_cap_s: 300.0
 dt_s: 0.1
 action_repeat: 5
-min_spawn_distance_m: 150.0
+min_spawn_distance_m: 35.0
 entity_radius_m: 0.3
 pickup_range_m: 1.5
 door_range_m: 2.0

@@ -35,8 +35,8 @@ services:
         TORCH_INDEX: cpu
     shm_size: 8gb
     environment:
-      ZAI_ZOMBIE_COUNT: ${ZAI_ZOMBIE_COUNT:-20}
-      ZAI_FOOD_COUNT: ${ZAI_FOOD_COUNT:-120}
+      ZAI_ZOMBIE_COUNT: ${ZAI_ZOMBIE_COUNT:-12}
+      ZAI_FOOD_COUNT: ${ZAI_FOOD_COUNT:-50}
       ZAI_SERVER_URL: http://server:8080
       ZAI_CHECKPOINT_DIR: /checkpoints
       ZAI_RUNS_DIR: /runs

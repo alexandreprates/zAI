@@ -35,7 +35,7 @@ async fn serve_full(
     token: Option<&str>,
 ) -> (Client, Arc<AppState>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let mut state = AppState::new(Config::default(), dir.path().join("replays"), None);
+    let mut state = AppState::new(Config::original(), dir.path().join("replays"), None);
     state.remote = remote;
     state.agent_token = token.map(str::to_owned);
     let state = Arc::new(state);
@@ -197,7 +197,7 @@ async fn get_info_reports_versions_layouts_and_the_base_config() {
         &[MOVE_ACTIONS],
     );
     let base: Config = serde_json::from_str(&info.base_config_json).unwrap();
-    assert_eq!(base.zombie_count, Config::default().zombie_count);
+    assert_eq!(base.zombie_count, Config::original().zombie_count);
 }
 
 #[tokio::test]

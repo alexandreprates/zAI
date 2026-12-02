@@ -936,6 +936,8 @@ Status: accepted by the user on 2026-12-02. This section says when the project's
 - **Seeds:** the final verdict needs 2 training seeds, and both must pass.
 - **Milestones:** the same checklist is computed and reported at the end of every stage on that stage's map. Only the S1 result is the verdict.
 
+**Revised by the user on 2026-12-02, after watching replays on the 300 m map:** the verdict map is the 100 x 100 m game with 4 houses, 50 food, 8/12/16 zombies in training (12 by default), 5 min episodes and a 35 m spawn distance [the last two chosen with the map, not asked]. It is now the default of `Config`, of `configs/env/default.yaml` and of `ZAI_PRD.md`, and `configs/env/s1.yaml` / `s1_noshaping.yaml` describe it, so "S1" in this section means this map wherever 300 m is mentioned. The curriculum is s0_small (75 m) -> S1 (100 m) -> S1 without shaping; S0 (150 m) left it, being larger than the verdict map. The measurements made on the 300 m S1 (memory, `docs/reports/stage_baselines_2026-12-02.md`) are superseded; the new S1 has the same number of zombie agents, so the memory result carries over.
+
 #### 4.10.2 Definition of done
 
 Done means: all four strength criteria, the tactic criteria for both sides, and the human judgement, on the verdict map, for both seeds. The strength criteria are named ST1-ST4 (the draft called them S1-S4, which collides with the stage names).

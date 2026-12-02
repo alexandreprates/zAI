@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn houses_are_inside_map_and_do_not_overlap() {
-        let cfg = Config::default();
+        let cfg = Config::original();
         for seed in 0..50 {
             let map = Map::generate(&cfg, &mut ChaCha8Rng::seed_from_u64(seed));
             assert_eq!(map.houses.len(), 10);
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn doors_lie_on_opposite_walls() {
-        let cfg = Config::default();
+        let cfg = Config::original();
         for turns in 0..4 {
             let h = House::new(Vec2::new(50.0, 50.0), turns, &cfg);
             let front = h.to_local(h.doors[0].center);
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn walls_block_line_of_sight_but_open_doors_do_not() {
-        let cfg = Config::default();
+        let cfg = Config::original();
         let mut map = Map {
             size: 100.0,
             houses: vec![House::new(Vec2::new(50.0, 50.0), 0, &cfg)],
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn ray_cast_reports_obstacle_kind() {
-        let cfg = Config::default();
+        let cfg = Config::original();
         let mut map = Map {
             size: 100.0,
             houses: vec![House::new(Vec2::new(50.0, 50.0), 0, &cfg)],

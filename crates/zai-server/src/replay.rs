@@ -235,7 +235,7 @@ mod tests {
     fn replays_re_simulate_to_the_recorded_state_and_round_trip_on_disk() {
         let cfg = Config {
             episode_cap_s: 60.0,
-            ..Config::default()
+            ..Config::original()
         };
         let replay = record(cfg, 9);
         assert_eq!(replay.actions.len(), 120);
@@ -255,7 +255,7 @@ mod tests {
         let mut replay = record(
             Config {
                 episode_cap_s: 10.0,
-                ..Config::default()
+                ..Config::original()
             },
             3,
         );

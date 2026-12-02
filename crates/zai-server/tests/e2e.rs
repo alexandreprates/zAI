@@ -56,7 +56,7 @@ where
 async fn metrics_matches_and_replays_end_to_end() {
     let dir = tempfile::tempdir().unwrap();
     let state = Arc::new(AppState::new(
-        Config::default(),
+        Config::original(),
         dir.path().join("replays"),
         None,
     ));
@@ -186,7 +186,7 @@ async fn metrics_matches_and_replays_end_to_end() {
 #[tokio::test]
 async fn read_only_server_serves_replays_but_refuses_writes() {
     let dir = tempfile::tempdir().unwrap();
-    let mut state = AppState::new(Config::default(), dir.path().join("replays"), None);
+    let mut state = AppState::new(Config::original(), dir.path().join("replays"), None);
     state.read_only = true;
     let router = app(Arc::new(state), None);
 
@@ -228,7 +228,7 @@ async fn trained_models_play_live_matches() {
         std::fs::copy(fixtures.join(name), models.join(name)).unwrap();
     }
     let state = Arc::new(AppState::new(
-        Config::default(),
+        Config::original(),
         dir.path().join("replays"),
         None,
     ));

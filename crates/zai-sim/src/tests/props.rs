@@ -15,7 +15,7 @@ fn small_config() -> Config {
         food_count: 20,
         food_respawn_interval_s: Some(5.0),
         min_spawn_distance_m: 20.0,
-        ..Config::default()
+        ..Config::original()
     }
 }
 
@@ -87,9 +87,9 @@ proptest! {
 
 #[test]
 fn different_seeds_give_different_worlds() {
-    let a = Env::new(Config::default(), 1).unwrap();
-    let b = Env::new(Config::default(), 2).unwrap();
+    let a = Env::new(Config::original(), 1).unwrap();
+    let b = Env::new(Config::original(), 2).unwrap();
     assert_ne!(a.state_hash(), b.state_hash());
-    let c = Env::new(Config::default(), 1).unwrap();
+    let c = Env::new(Config::original(), 1).unwrap();
     assert_eq!(a.state_hash(), c.state_hash());
 }

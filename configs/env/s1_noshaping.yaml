@@ -1,12 +1,12 @@
 # S1 with every shaping term at 0: the last phase of the curriculum, whose snapshots the final
 # verdict judges (docs/ARCHITECTURE.md 4.10.1: tactics must not be paid for by shaping). Same map
 # as s1.yaml, kept in sync with it by hand; only the terminal rewards remain.
-map_size_m: 300.0
-house_count: 6
+map_size_m: 100.0
+house_count: 4
 zombie_count: 12
-food_count: 45
-episode_cap_s: 600.0
-min_spawn_distance_m: 75.0
+food_count: 50
+episode_cap_s: 300.0
+min_spawn_distance_m: 35.0
 reward:
   human_food_shaping: 0.0
   zombie_distance_shaping: 0.0
