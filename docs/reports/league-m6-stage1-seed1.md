@@ -537,3 +537,146 @@ All within the free set of 4.10.4; no config or code was changed by this analysi
 4. **Z1:** not met as defined, and the at-catch comparison rests on about 20 reference catches; the chase-long measurements show the opposite picture with separate intervals. To be told, not decided: more reference episodes are a free change, but whether Z1 should be read at the catch or over the chase is a change to the definition of done.
 5. **Flagged replays:** 86 episodes, all checked so far `adjacent_no_catch`; the yes / no asked after the 120 M analysis is still open.
 6. No game-rule, perception, reward-term, threshold or curriculum change is proposed by this analysis.
+
+
+## Architect's analysis (S1, seed 1, 103.5 M of the stage; two-seed comparison) (2026-12-03)
+
+Judged under `docs/ARCHITECTURE.md` 4.10.3 and against the previous section. Sources: the generated report of `league-m6-stage1-seed1` at 233.5 M total steps (103.5 M of stage `s1`, which started at 130.0 M; `league-m6-stage1-seed1.generated.md`), the trainer log `logs/experiments/league-m6-stage1-seed1.log` (group A `s_z` per 10-iteration window, the one gate line), and seed 0's report at 250.0 M (109.9 M of the stage, `league-m6-stage1.generated.md`). Both generated files will be overwritten, so the numbers used are copied here. "Measured" is a printed number, "derived" is arithmetic on printed numbers, "inference" is my reading. Nothing was re-run and the metrics database was not read, so per-iteration entropy, `approx_kl` and learning rates of the S1 part are again missing; learning rates below are computed from the schedule (3e-4 falling linearly to the 1.5e-4 floor at 150 M of the stage), not read. Elo is fitted per run, so only differences to each run's own starter are compared across seeds.
+
+**Verdict:** the zombie decline is the same phenomenon in both seeds: an absolute loss of the zombie learner against its own stage starter, of similar final size, with the match drifting from even to the gate's lower balance bound, and the human not pulling ahead of the 75 m policies. The seeds differ in shape (seed 1 held for 10 M and then dropped in one step; seed 0 slid steadily), in depth (-105 against -144 Elo at the trough) and, which matters most, in the recovery: seed 1 recovered earlier and has then been flat for the last 33 M, while seed 0 was still rising. Seed 1 lowers my confidence in the step-size hypothesis without replacing it, and it puts a second reading on seed 0's recovery (the guard, item 3 below). The queued plan stands unchanged; no hyperparameter, shaping coefficient or guard setting changes now. The headline numbers this analysis was requested with all check out against the report and the log.
+
+### 1. Gate and expectation check, seed 1
+
+One gate check ran, at 233.0 M (log), red on `progress_human`, `forgetting_zombie`, `regression_zombie`, `progress_zombie`. "Trainer" is threshold + the `gate/*` margin of that check (derived).
+
+| Row of the 110 M table | Seed 1 (103.5 M) | Seed 0 (109.9 M) | Reading |
+|---|---|---|---|
+| `s_z`, 10 M mean; guard | 0.271 over the last 10 M (0.241-0.304); never frozen; the trainer's balance margin was 0.001, i.e. 0.251 at the check | 0.267 (0.231-0.306); human frozen about 40% of the last 10 M | not on track in either (below 0.30); seed 1 passed `balance` by a tenth of a point |
+| Human anchor (>= 0.60) | arena 0.859, trainer 0.865 | 0.888, 0.872 | on track |
+| Zombie anchor (>= 0.582) | arena 0.656, trainer 0.659; starter 0.742 | 0.729, 0.704; starter 0.828 | on track by 7.5 pts in seed 1, 8.6 pts below its starter (seed 0: 9.9 below) |
+| Human vs its starter | arena +12.3 pts, Elo 1392 [1376, 1413] vs 1336 [1319, 1354] (+56, intervals apart); trainer +4.2 pts at the check | +9.3 pts, +67 Elo | on track at the report; at the threshold at the check (section 3) |
+| Zombies vs their starter | -12.4 pts (trainer -10.9), Elo 1238 [1223, 1255] vs 1300 [1281, 1320] (-62); last five snapshots 1243, 1239, 1248, 1230, 1238 | -16.8 pts, -74 Elo; last three 1258, 1261, 1286 | off track by the letter in seed 1 (more than 3 pts below with flat Elo); seed 0 was below but rising |
+| Forgetting | human 0.684, zombies 0.435 (trainer, >= 0.55) | human 0.662, zombies 0.411 | zombies red in both |
+| Zombie entropy / `approx_kl` | 1.57 / 0.0022 (last tenth of the run) | 1.60 / 0.0023 | on track |
+| Starvation, learner pairs | 3.9% | 4.6% | on track |
+
+### 2. Two-seed comparison at matching stage steps
+
+Zombie and human Elo relative to each run's stage starter at the snapshot nearest each mark, and group A `s_z` as the mean of the ten log windows of the 10 M before it (derived from the log for seed 1; seed 0's row is the timeline of the previous section):
+
+| Stage steps (M) | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 | end |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Zombie Elo vs starter, seed 0 | -35 | -59 | -71 | -102 | -109 | -144 | -139 | -136 | -102 | -99 | -74 (110 M) |
+| Zombie Elo vs starter, seed 1 | -1 | -70 | -91 | -96 | -105 | -89 | -57 | -61 | -52 | -70 | -62 (103.5 M) |
+| Human Elo vs starter, seed 0 | -33 | -32 | -7 | -2 | +23 | +6 | +25 | +28 | +64 | +46 | +67 |
+| Human Elo vs starter, seed 1 | -40 | -30 | 0 | +2 | -10 | +26 | +30 | +34 | +47 | +34 | +56 |
+| `s_z`, seed 0 | 0.469 | 0.446 | 0.410 | 0.373 | 0.331 | 0.282 | 0.268 | 0.261 | 0.267 | 0.256 | 0.267 |
+| `s_z`, seed 1 | 0.435 | 0.421 | 0.331 | 0.328 | 0.288 | 0.289 | 0.289 | 0.314 | 0.286 | 0.286 | 0.254 (last 3.5 M) |
+
+**The same in both seeds (measured or derived):**
+
+- **The loss is absolute.** Caught rate of the zombie starter against the latest zombie snapshot, same humans: random human 0.529 / 0.409 in seed 1 (0.682 / 0.417 in seed 0), scripted human 0.742 / 0.656 (0.828 / 0.729), `h0002`-`h0011` on average 0.421 / 0.327 (0.467 / 0.363). Seed 1's `z0011` is below its starter in 11 of the 13 shared columns, equal against the human starter (0.328 / 0.328) and above against `h0003`. The loss against the learned humans of the stage is 9.4 pts in seed 1 and 10.4 pts in seed 0.
+- **The starter would still hold today's human.** The zombie starter scores 0.428 against `h0011` in seed 1 (0.452 in seed 0), against 0.27-0.29 for the learned pair (ablation baselines: caught 0.262 and 0.272). The 100 m, 5 min game is again not what forces the balance.
+- **The human did not get better against the old zombies.** Against the zombie starter the latest human is caught 0.406 where the human starter was caught 0.328, a difference of 7.8 pts; seed 0 has 0.435 against 0.357, the same 7.8 pts. Each is about 2 standard errors at 384 episodes; two seeds with the same sign and size make it a result. The human's Elo gain (+56 / +67) is earned against the stage's weakened zombie snapshots.
+- **Where the balance ends:** `s_z` 0.25-0.29 from 40-60 M of the stage onward; the learned pairs' ablation baselines are survived 0.715 / caught 0.262 and survived 0.701 / caught 0.272.
+- **At 40 M of the stage the seeds agree closely** (-96 and -102 Elo, `s_z` 0.33 and 0.37), which is the mark `league-s1-zlr-exp1` is read at.
+
+**Different, and what it means:**
+
+- **Onset.** Seed 1's first snapshot is level with its starter (1299 against 1300; caught 0.555 / 0.789 / 0.401 against the random, scripted and starter humans, each at or above the starter's 0.529 / 0.742 / 0.328), and the next one is 70 Elo lower. In the log `s_z` is 0.42-0.51 up to 148.5 M total and 0.29-0.38 from 149.5 M on: a step at 16-20 M of the stage, not a slide. Seed 0 lost 20-30 Elo per snapshot from the first one. So ten million steps at the restarted learning rate (2.9e-4 to 3e-4) did no visible damage in seed 1.
+- **Depth.** Trough -105 at 50 M against -144 at 60 M. Seed 1's starter was the weaker one on this map (0.529 / 0.742 against the random and scripted humans, 0.682 / 0.828 for seed 0's, which had 10 M more of the 75 m stage), and the two latest snapshots are at nearly the same absolute level against the fixed bots: random human 0.409 and 0.417, scripted human 0.656 and 0.729. Two lineages that start 9-15 pts apart and arrive within 1-7 pts of each other look more like a level the S1 league settles at than like damage in proportion to the step size (inference; two points).
+- **Recovery.** Seed 1 turned at 50 M and gained 48 Elo in 20 M (1195 [1178, 1213] to 1243 [1227, 1261], intervals apart), with the learning rate still at about 2.3e-4 to 2.5e-4 and no freeze. From 70 M to 103.5 M it did not move: five snapshots within 18 Elo, all intervals overlapping, while the learning rate fell from about 2.3e-4 to 2.0e-4. Seed 0 turned at 80 M and gained 62 Elo by 110 M.
+- **The guard.** Seed 1's human was never frozen. That is a margin, not a different regime: the guard needs two consecutive windows under 0.25, seed 1 sat at 0.286-0.289 over 40-70 M and 80-100 M (seed 0: 0.26-0.27) and had single windows at 0.24 (183.9 M and 229.1 M). Its last five windows are 0.24, 0.25, 0.27, 0.26, 0.25, so the guard will most likely engage early in the next leg.
+
+**What seed 1 changes in the reading of seed 0 and of the leading hypothesis (inference):**
+
+1. **For the step-size hypothesis:** the decline reproduces in a second lineage, in the period in which the zombie learning rate is 2.5e-4 or more, and to the same size by 40 M.
+2. **Against it, or at least not explained by it:** no decline in the first 10 M at the highest rate; a recovery that starts at 2.5e-4 (seed 1) where seed 0's started at 2.2e-4; and above all a plateau over 70-103.5 M in exactly the range (2.3e-4 to 2.0e-4) in which I wrote that the zombies improve. The rule "improvement at 2.2e-4 or less" from the previous section does not hold in seed 1.
+3. **A second reading of seed 0's recovery.** Seed 0's rise coincides with its two freezes: the zombie Elo was 1216-1224 from 60 to 80 M, the human was frozen over 73-80 M and 94.5-104 M of the stage, and the snapshots after them read 1258, 1261, 1286. Seed 1 had no freeze and no rise over the same stage steps. In the previous section I wrote that freezing the human buys little, on the evidence of `s_z` falling back within 1-2 M of each release; the snapshots' Elo says it may have bought most of the 62 points. If so, "the unchanged run is moving into the regime where the hypothesis says it works" was the wrong argument for seed 0's recovery, and the recovery is zombies catching up with a human that was held still, which is the alternating training that failed in short3 and short4 under another name. This is not established: seed 1's early gain of 48 Elo happened without any freeze. The next leg of seed 1 tests it for free if the guard engages (does the zombie Elo rise only after freezes), and so does seed 0's leg to 290 M (does the rise continue in the windows without a freeze).
+4. **Standing of the hypothesis:** still the only candidate with a queued one-variable test, now with lower confidence (my estimate: from "leading" to "one of two", the other being that the pair settles at this balance on S1 whatever the step size, with both learners specialising on each other and away from the 75 m policies: the human is 7.8 pts worse against the old zombies in both seeds and the zombies about 10 pts worse against everything). `league-s1-zlr-exp1` separates the two at 40 M, and seed 1 makes its control better: at 40 M both seeds are 96-102 Elo below the starter, so the "within 30 Elo" criterion is far outside seed-to-seed variation at that mark. One caution from seed 1 for reading that test: the 10 M snapshot is not informative (seed 1 was level at 10 M with the unchanged recipe), only the 30-40 M ones are.
+
+### 3. Disagreements between the seeds, and whether they matter
+
+| Item | Seed 1 | Seed 0 | Matters? |
+|---|---|---|---|
+| Guard | never frozen | human frozen in 15% of the stage | Not as a regime difference (2-3 pts of `s_z`). It matters as the natural experiment of item 3 above |
+| Human `progress` | red at the check (+4.2 pts, threshold +5; the check most likely judged `h0010`, +34 Elo) | green (+21.9 Elo margin) | No. The arena's reading 0.5 M steps later is +12.3 pts and +56 Elo with the intervals apart; at 100 M of the stage seed 0's human was +46. The human is at the threshold in both; a green or red here is the cadence |
+| Z4 | +4.0 pts [+1.8, +6.1], not met | +9.6 pts [+7.6, +11.7], pass | Yes, as a trend, not as a seed split. Z4 has fallen with the zombie decline in both lineages: 17.0 to 9.6 in seed 0 and 13.1 to 4.0 in seed 1 between the end of the 75 m stage and here. As built it measures learned teammates being better than scripted ones, so it shrinks when the learned zombies weaken; in seed 1 the scripted half is also worth more (scripted zombies alone catch `h0011` in 10.2% of the episodes, 5.5% in seed 0). Read again at 150 M; it is judged at the verdict |
+| `adjacent_no_catch` | 11.1% [8.8, 13.3] of the learned episodes, 0.8-1.4% for the other pairs; 90 flagged | 10.7% [8.5, 12.9]; 86 flagged | Agreement. Not growing on S1 (10.7-15.8% on 75 m), specific to the learned pair in both. The reading of the 75 m follow-up (a tail chase at equal speeds) is unchanged and the user's yes / no on the flagged replays is still open |
+| `noise_response` | 0.740 [0.736, 0.744] | 0.807 [0.803, 0.810] | A stable seed difference, not a change: seed 1 was 0.69 and seed 0 0.76 on 75 m. Both rose on S1 and both are above the proposed floor of 0.6 |
+| Zombie anchor | 0.656-0.659, 7.5 pts above the threshold | 0.704-0.729 | Watch item for seed 1 only: its snapshots have ranged 0.656-0.721 against the scripted human on this stage; under 0.582 it would add a red row that seed 0 does not have |
+| Throughput | about 5.7 k steps/s | about 6.3 k | No (run handling); the 46.5 M leg takes about 2.3 h |
+
+One report inconsistency (tooling, free): seed 1's margin line prints `progress_zombie` 55.041 while the gate lists `progress_zombie` as failing, and seed 0's line had the mirror image (`progress_human` 21.905, `progress_zombie` -0.216). A zombie snapshot 62 Elo below its starter cannot have a positive progress margin, so one of the two is a stale or mixed-unit value; my guess is a leftover of the 75 m stage, not verified. The gate's decision itself is consistent with the arena's numbers.
+
+### 4. Tactics on S1, seed 1 against seed 0
+
+**Zombies.**
+
+- **Z1 at the catch: not met, equal to the reference.** `encircled_fraction` 0.360 against 0.359, `catch_sectors` 2.477 against 2.436 (seed 0: 0.323 / 0.286 and 2.417 / 2.619). The reference rests on about 40 catches (10.2% of 384, derived, if the cell has 384 episodes).
+- **Over the chase: above the reference on every metric with separate intervals, as in seed 0.** `encircled_fraction` 0.137 [0.128, 0.145] against 0.083 [0.076, 0.090]; `chase_sectors` 2.09 against 1.93; widest free angle 275 against 298 degrees; `cutoff_fraction` 0.813 against 0.760; `cutoff_pre_catch` 0.917 [0.903, 0.931] against 0.863 [0.830, 0.895]. This replicates.
+- **Z2:** `quiet_dispersion_m` 46.2 against 32.1 m (44.3 / 32.2), provisionally met in both; still no interval printed.
+- **Z3:** noise half 0.740 (0.807), above the proposed floor in both; door half not evaluable (the human is inside 0.4-0.6% of the time).
+- **Z4:** not met in seed 1, section 3.
+- Count for seed 1 at this snapshot: Z2, plus the noise half of Z3 if the floor is set at 0.6; Z1 and Z4 not met.
+
+**Human.**
+
+- **H3: no effect, tenth reading, and here by construction.** +1.1 pt [-1.2, +3.4] with 0.000 closes per episode in the arena and 0.000 [0.000, 0.000] in the trajectory analysis: the human of seed 1 does not close doors on S1 at all, so the two arms differ only in their sampling. That makes this reading a measurement of the ablation's noise (about 1 pt between two arms of 3072 episodes), and it means seed 0's -1.9 pts with 0.003-0.007 closes was the same. Door use by seed: 0.012 at the end of the 75 m stage and 0 now (seed 1); 0.082 and 0.003-0.007 (seed 0).
+- **H1: wrong side of the reference by 18.7 m** (10.3 m [9.9, 10.6] against 29.0 m [28.4, 29.5]; seed 0 by 17.5 m).
+- **H2: met** (`mean_carried` 0.226, `heavy_fraction` 0, starved 2.2% in the final pair).
+- `gap_escape_cos` 0.462 against 0.064 and `flee_nearest_cos` 0.554 against 0.041 for the scripted human facing the same zombies; never static, circling flagged in 0.8% of the episodes.
+
+### 5. The queued plan
+
+It stands as queued, in this order; nothing is added in front and no config changes.
+
+1. **Seed 0 to 290 M with `--hold-stage`** (running). Criteria as written in the previous section. One addition to how it is read, from item 3 of section 2: split the zombie Elo gain by whether the human was frozen in the 10 M before each snapshot.
+2. **`league-s1-zlr-exp1`** (40 M, constant zombie learning rate 1.5e-4). Criteria as written: worked if at 40 M the snapshot is within 30 Elo of the starter, caught is 0.62 or more against the random human and 0.33 or more against the human starter, and `s_z` over 30-40 M is 0.42 or more; failed at 70 Elo or more below; in between needs 80 M. Read the 30 and 40 M snapshots, not the 10 M one.
+3. **Seed 1 to 280 M with `--hold-stage`** (150 M of the stage, 46.5 M, about 2.3 h, about twelve gate checks; the zombie learning rate goes from about 2.0e-4 to the 1.5e-4 floor exactly at the end). Agreed beforehand for the case that the decline is the same, which it is.
+4. **Door diagnostic** (`arena.door_probe`, two 20 M human best responses against seed 0's frozen zombies, one with the close-door action masked). It is the only queued item that can move H3 from "ten readings at zero" to a statement about the rules or about training, and with seed 1's human at zero closes it has become more important, not less. Reading as written in the 130 / 140 M analysis: a difference of 3 pts or more between the two best responses says doors have value under the rules and the league does not find it; no difference says a best-responding human has no use for them either.
+
+**Seed 1 at 280 M, comparable to seed 0's criteria.** Seed 0's were: on course at 30 Elo or less below the starter and a head-to-head gain of -8 pts or better, stalled at 60 Elo or more below or under -12 pts. Seed 1 is today at -62 Elo and -12.4 pts (arena; -10.9 at the trainer's check), i.e. at the stalled bound.
+
+| | Recovery on course | Recovery stalled |
+|---|---|---|
+| Zombie Elo vs the stage starter | 30 or less below (1270 or more in today's fit, starter 1300) | 60 or more below: no gain on today's -62 |
+| Zombies head-to-head vs the starter | -8 pts or better | below -12 pts |
+| `s_z`, 10 M mean | 0.27 or more, with the human frozen in less than half of the last 10 M | under 0.25, or the human frozen in more than half of the last 10 M |
+| Zombie anchor (trainer) | 0.582 or more at every check of the leg | under 0.582 at two checks in a row |
+
+- On course needs all rows; stalled is either of the first two rows, or both of the last two. Anything else is "recovering slowly" and is read together with the learning-rate test.
+- **Expectation (inference):** stalled or in between. On course needs +32 Elo in 46.5 M from a lineage that gained none in the last 33 M; seed 0 needed +44 in 40 M while gaining about 20 per 10 M.
+- A red gate at 280 M is expected and is not a no-go (the stage's maximum is 300 M of S1, 430 M total for this seed). With `--hold-stage` nothing advances on its own.
+- If the guard engages: record the freeze windows against the snapshots' Elo (item 3 of section 2). A rise only after freezes, in both seeds, would mean the unchanged recipe recovers through the guard and not through the schedule.
+
+**What the combinations lead to** (written down beforehand; none applied, and each next step is a new decision in a session):
+
+- Learning-rate test worked: it is one exploratory seed, and it would change a default, so it needs its replication (4.10.6): the same test from seed 1's learners at 130.0 M. No further budget on the unchanged recipe for a seed that reads stalled. The `s1_verdict` stage's zombie learning rate is then decided on the two results.
+- Learning-rate test failed and both seeds stalled or slow: the step size is out as the cause, and the reading becomes "the S1 league settles at `s_z` 0.25-0.29 with the zombie learner below its starter". The balance levers of the verdict map then go to the user with these numbers, as announced in the previous section. Free tests that would come first are few: the zombie exploitability probe on S1 (can a zombie best response gain on the frozen latest human at all, and how fast; seed 0's freezes suggest about half a point of `s_z` per million steps), and the entropy coefficient's restart at a stage start (0.0031 back to 0.005), the one schedule the learning-rate test leaves untouched.
+- One seed on course, the other stalled: not a disagreement in the sense of 4.10.6 (that needs one seed at streak 2), but reported to the user as part of the balance question; no further unchanged budget for either before the learning-rate test is read.
+
+### 6. Adjustments
+
+**Changed now (free set): nothing.** Reasons per group:
+
+- Optimizer and PPO hyperparameters, entropy schedules: the one suspect has a one-variable test in the queue; changing either main run now would cost the comparison between the seeds and the control of that test. `human.lr_floor` stays at 0: its condition (the stage extended past 150 M with the human short of progress) is not met, the human is at +56 Elo with the intervals apart.
+- Guard: no retune, as decided before the stage. Seed 1 shows the bound is where the gate's own bound is, and item 3 of section 2 is a reason to be more wary of freezes, not to add them.
+- Pool, PFSP, shaping coefficients of `configs/env/s1.yaml`, evaluation sizes: unchanged; nothing in seed 1 points at them. The zombie learner still plays no scripted human (`scripted_share` 0 for it) and its largest absolute loss is against the random and scripted humans (12 and 9 pts); that is recorded as a candidate, not acted on, because the loss against the learned humans it does play is the same size.
+
+**Tooling for the next reports (free, not blocking; none of it touches the running queue):** the stale or mixed-unit `progress_*` margin (section 3); S1-only dynamics per 10 M of the stage, and the freeze windows printed next to the snapshots' Elo; catch counts and intervals in the Tactics table; the stage starter's trajectory metrics against the same human. The last three are still open from the previous section.
+
+`docs/ARCHITECTURE.md` 4.8.9 gets no entry: no decision changed.
+
+### 7. For the user
+
+Nothing here is decided by this analysis. Items 1 and 2 are the ones where the definition of done is furthest away.
+
+1. **Balance on the verdict map, now in two seeds.** `s_z` went from 0.44-0.47 at the start of S1 to 0.25-0.29 (10 M means; the last 3.5 M of seed 1 are at 0.254, the gate's bound is 0.25), because the zombie learner is 62-74 Elo and 12-17 pts below the zombies each stage started with, which would still hold today's human at 0.43-0.45. The levers that are the user's: the episode cap (5 min), the zombie counts (8/12/16) and the zombie speed (0.8 m/s). Recommendation unchanged: decide after the three queued results (seed 0 at 290 M, the learning-rate test, seed 1 at 280 M; about 6 hours of GPU). New since the previous report: seed 1's recovery has been flat for 33 M, and seed 0's may owe a good part to the guard freezing the human.
+2. **Doors (H3).** Tenth reading at zero; the human of seed 1 makes 0 door closes per episode on S1, seed 0's 0.003-0.007. With H1 on the wrong side by 17-19 m in every measurement, the human side has H2 only. The door diagnostic says whether this is a rules question (for example the other door opening on a close, untested) or a training question (where a reward for door use would itself be the user's decision). No decision before its result; H3 is not waived and nothing here proposes it.
+3. **H1 as a metric.** 10.3 m against 29.0 m for the scripted human facing the same zombies (seed 0: 11.7 against 29.1). No margin makes it pass; whether the metric is fair to a human under permanent pursuit (chased 85% of the time, the scripted human 58%) is a question about the definition of done.
+4. **Z3 floor.** Both S1 values are in: `noise_response` 0.807 and 0.740. The proposed floor of 0.6 would pass both. The door half is not evaluable in either seed.
+5. **Z1, at the catch or over the chase.** At the catch the learned zombies equal the reference in seed 1 (0.360 / 0.359, 2.48 / 2.44); over the chase they are above it on every metric with separate intervals, in both seeds. Which of the two the criterion reads is a change to the definition of done.
+6. **Z4.** +4.0 pts [+1.8, +6.1] in seed 1 against the 5 pt threshold, +9.6 in seed 0, and falling with the zombie decline in both. No threshold change is proposed; to know, not to decide.
+7. **Flagged replays.** 90 episodes in seed 1 and 86 in seed 0, `adjacent_no_catch` in 11% of the learned episodes in both; the yes / no asked after the 120 M analysis is still open.
+8. No game-rule, perception, reward-term, gate-threshold or curriculum change is proposed by this analysis.
