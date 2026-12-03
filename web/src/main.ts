@@ -213,8 +213,20 @@ function watch(path: string, key: string, run: string | null = null): void {
   void refreshLists();
 }
 
-/** Episodes a trainer recorded during `currentRun` (replays with `match_id === run_id`),
- * one chip per episode in iteration order; clicking one plays it and keeps the strip. */
+/** Icons of an episode's outcome, also the legend next to the recorded-episodes select. */
+const OUTCOME_ICONS: Record<string, string> = {
+  caught: "🧟",
+  truncated: "🧑🏻‍💼",
+  starved: "🍖",
+};
+
+function outcomeIcon(outcome: string): string {
+  return OUTCOME_ICONS[outcome] ?? "·";
+}
+
+/** Episodes recorded under `currentRun` (replays with `match_id === run_id`: the trainer's
+ * periodic episodes and the trajectory analysis' flagged ones) as one select in iteration
+ * order, next to the button back to the curves; choosing one plays it and keeps the strip. */
 function renderRunReplays(): void {
   const el = $("run-replays");
   const run = currentRun;
@@ -228,23 +240,33 @@ function renderRunReplays(): void {
   const label = document.createElement("span");
   label.className = "label";
   label.textContent = "Episodes recorded during training";
-  const chips = own.map((r) => {
-    const b = document.createElement("button");
-    const key = `r:${r.id}`;
-    const k = r.id.match(/-e(\d+)$/)?.[1] ?? "0";
-    b.className = `chip ${r.outcome}`;
-    b.classList.toggle("active", selected === key);
-    b.textContent = `it ${r.episode} · #${k} · ${r.outcome}`;
-    b.title = `${r.id}: ${r.human_model ?? r.human} human vs ${r.zombie_model ?? r.zombies} zombies, ${r.length} decisions`;
-    b.onclick = () => watch(`/ws/replay/${r.id}`, key, run);
-    return b;
-  });
   const back = document.createElement("button");
   back.className = "chip";
   back.textContent = "Curves";
   back.classList.toggle("active", selected === `t:${run}`);
   back.onclick = () => showRun(run);
-  el.replaceChildren(label, back, ...chips);
+  const select = document.createElement("select");
+  fillSelect(
+    select,
+    `${own.length} episodes`,
+    own.map((r) => {
+      const key = `r:${r.id}`;
+      const k = r.id.match(/-e(\d+)$/)?.[1];
+      const name = k !== undefined ? `it ${r.episode} · #${k}` : r.id.replace(`${run}-`, "");
+      return {
+        key,
+        label: `${outcomeIcon(r.outcome)} ${name}`,
+        title: `${r.id}: ${r.outcome}, ${r.human_model ?? r.human} human vs ${r.zombie_model ?? r.zombies} zombies, ${r.length} decisions`,
+        open: () => watch(`/ws/replay/${r.id}`, key, run),
+      };
+    }),
+  );
+  const legend = document.createElement("span");
+  legend.className = "legend";
+  legend.textContent = Object.entries(OUTCOME_ICONS)
+    .map(([outcome, icon]) => `${icon} ${outcome}`)
+    .join("  ");
+  el.replaceChildren(label, back, select, legend);
 }
 
 let lastLists = "";

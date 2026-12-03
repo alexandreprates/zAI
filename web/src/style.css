@@ -320,6 +320,17 @@ button[hidden] {
   margin-right: 4px;
 }
 
+#run-replays select {
+  font-size: 12px;
+  max-width: 260px;
+}
+
+#run-replays .legend {
+  color: var(--muted);
+  margin-left: 4px;
+  white-space: pre;
+}
+
 .chip {
   font-size: 12px;
   padding: 3px 8px;
@@ -327,18 +338,6 @@ button[hidden] {
   border: 1px solid var(--border);
   background: var(--panel-2);
   color: var(--text);
-}
-
-.chip.caught {
-  border-color: #e5484d80;
-}
-
-.chip.truncated {
-  border-color: #3ecf8e80;
-}
-
-.chip.starved {
-  border-color: #f5c45180;
 }
 
 .chip.active {
