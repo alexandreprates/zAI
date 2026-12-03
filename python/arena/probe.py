@@ -43,6 +43,19 @@ def side_score(side: str, outcome: np.ndarray) -> float:
     return float((good + 0.5 * (outcome == OUTCOME_STARVED)).mean())
 
 
+def stage_settings(state: dict[str, Any]) -> dict[str, Any]:
+    """The league config with the env config, zombie counts and number of matches of the
+    stage the league is on (a curriculum stage overrides the top-level values)."""
+    league = dict(state["config"])
+    stages = league.get("stages") or []
+    if stages:
+        stage = stages[min(state.get("stage_index", 0), len(stages) - 1)]
+        league["env_config"] = stage["env_config"]
+        league["zombie_counts"] = stage["zombie_counts"]
+        league["num_envs"] = stage.get("num_envs") or league["num_envs"]
+    return league
+
+
 def probe_config(
     league: dict[str, Any], side: str, opponent: Path, init: Path, steps: int, threads: int
 ) -> dict[str, Any]:
@@ -127,7 +140,7 @@ def main() -> None:
     root = Path(os.environ.get("ZAI_CHECKPOINT_DIR", "checkpoints"))
     league_dir = root / "league" / args.run_id
     state = torch.load(league_dir / "league.pt", map_location="cpu", weights_only=False)
-    league = state["config"]
+    league = stage_settings(state)
     env_cfg = load_config(resolve(league["env_config"]), env_overrides=False)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     metrics = MetricsLogger(

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+import zai_sim
 
 from zai_env.config import deep_merge
 from zai_env.vec import ZaiVecEnv
@@ -60,6 +61,10 @@ class HumanStep:
     final_state: np.ndarray  # [E, STATE_DIM], rows valid where truncated
 
 
+INTERACT_CLOSE_DOOR = 2  # crates/zai-sim/src/env.rs
+CLOSE_DOOR_ACTION = zai_sim.MOVE_ACTIONS + INTERACT_CLOSE_DOOR  # index in the human action mask
+
+
 class HumanTrainingEnv:
     """Concatenates one vec env per zombie count; zombies act with `zombie_factory` policies.
 
@@ -74,9 +79,12 @@ class HumanTrainingEnv:
         zombie_factory: ZombieFactory | list[ZombieFactory],
         seed: int = 0,
         num_threads: int | None = None,
+        mask_close_door: bool = False,
     ):
         sizes = group_sizes(num_envs, len(zombie_counts))
         factories = per_group(zombie_factory, len(zombie_counts))
+        # Diagnostic (criterion H3): a human that never gets to close a door.
+        self.mask_close_door = mask_close_door
         self.groups = []
         self.group_slices = []
         start = 0
@@ -89,12 +97,18 @@ class HumanTrainingEnv:
         self.num_envs = num_envs
         self._zombie_obs: list[np.ndarray] = []
 
+    def _mask(self, masks: list[np.ndarray]) -> np.ndarray:
+        mask = np.concatenate(masks)
+        if self.mask_close_door:
+            mask[:, CLOSE_DOOR_ACTION] = False
+        return mask
+
     def reset(self) -> HumanBatch:
         obs = [venv.reset() for venv, _ in self.groups]
         self._zombie_obs = [o.zombie_obs for o in obs]
         return HumanBatch(
             obs=np.concatenate([o.human_obs for o in obs]),
-            mask=np.concatenate([o.human_mask for o in obs]),
+            mask=self._mask([o.human_mask for o in obs]),
             state=np.concatenate([o.state for o in obs]),
         )
 
@@ -121,7 +135,7 @@ class HumanTrainingEnv:
         return HumanStep(
             next=HumanBatch(
                 obs=cat(lambda p: p.obs.human_obs),
-                mask=cat(lambda p: p.obs.human_mask),
+                mask=self._mask([p.obs.human_mask for p in parts]),
                 state=cat(lambda p: p.obs.state),
             ),
             reward=cat(lambda p: p.human_reward),

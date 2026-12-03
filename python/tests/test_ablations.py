@@ -2,6 +2,7 @@ import numpy as np
 import zai_sim
 
 from arena.ablations import INTERACT_CLOSE_DOOR, MixedTeam, NoDoors, difference, rates
+from zai_env.config import config_dir, load_config
 from zai_env.vec import OUTCOME_CAUGHT, OUTCOME_STARVED, OUTCOME_TRUNCATED
 
 
@@ -43,3 +44,40 @@ def test_rates_and_difference():
     d = difference(0.6, 0.5, 1000, 1000)
     assert abs(d["value"] - 0.1) < 1e-9 and d["lo"] > 0.05 and d["hi"] < 0.15
     assert difference(0.52, 0.5, 100, 100)["lo"] < 0, "two points on 100 episodes is noise"
+
+
+def test_training_env_can_mask_the_close_door_action():
+    from zai_rl.bots import ScriptedZombies
+    from zai_rl.envs import CLOSE_DOOR_ACTION, HumanTrainingEnv
+
+    cfg = load_config(config_dir() / "s0_small.yaml", env_overrides=False)
+
+    def zombies(c, e, k, s):
+        return ScriptedZombies(c, e, k, seed=s)
+
+    masked = HumanTrainingEnv(cfg, [2], 4, zombies, seed=3, mask_close_door=True)
+    batch = masked.reset()
+    assert not batch.mask[:, CLOSE_DOOR_ACTION].any() and batch.mask.any()
+    step = masked.step(np.zeros((4, 2), dtype=np.int64))
+    assert not step.next.mask[:, CLOSE_DOOR_ACTION].any()
+    assert CLOSE_DOOR_ACTION == zai_sim.MOVE_ACTIONS + INTERACT_CLOSE_DOOR
+
+
+def test_probes_use_the_settings_of_the_current_stage():
+    from arena.probe import stage_settings
+
+    config = {
+        "env_config": "a.yaml",
+        "zombie_counts": [6, 9, 12],
+        "num_envs": 1024,
+        "stages": [
+            {"name": "a", "env_config": "a.yaml", "zombie_counts": [6, 9, 12], "num_envs": None},
+            {"name": "b", "env_config": "b.yaml", "zombie_counts": [8, 12, 16], "num_envs": 768},
+        ],
+    }
+    first = stage_settings({"config": config, "stage_index": 0})
+    assert (first["env_config"], first["num_envs"]) == ("a.yaml", 1024)
+    second = stage_settings({"config": config, "stage_index": 1})
+    assert second["env_config"] == "b.yaml" and second["zombie_counts"] == [8, 12, 16]
+    assert second["num_envs"] == 768 and config["env_config"] == "a.yaml"
+    assert stage_settings({"config": {"env_config": "c.yaml", "num_envs": 8}})["num_envs"] == 8

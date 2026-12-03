@@ -51,6 +51,8 @@ class TrainConfig:
     zombie_checkpoint: str | None = None
     # Human checkpoint whose actor, critic and value statistics initialize the run.
     init_checkpoint: str | None = None
+    # Diagnostic (criterion H3): the close-door action is masked for the whole training.
+    mask_close_door: bool = False
     total_steps: int = 20_000_000
     seed: int = 0
     num_threads: int | None = None
@@ -171,6 +173,7 @@ def main() -> None:
         opponent,
         seed=cfg.seed,
         num_threads=cfg.num_threads,
+        mask_close_door=cfg.mask_close_door,
     )
     algo = HumanPPO(cfg.ppo, device)
     iteration, steps = 0, 0
