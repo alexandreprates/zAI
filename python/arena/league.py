@@ -415,7 +415,7 @@ def main() -> None:
         pool = read_pool(cfg.league_dir)
         if pool is None:
             log.info("waiting for %s", cfg.league_dir / "pool.json")
-        elif arena.round(pool) or not (cfg.league_dir / "arena.json").is_file():
+        elif arena.round(pool) or args.once or not (cfg.league_dir / "arena.json").is_file():
             report = arena.publish(pool)
             ratings = ", ".join(f"{e['id']} {e['elo']:.0f}" for e in report["entries"])
             log.info("ratings: %s", ratings)

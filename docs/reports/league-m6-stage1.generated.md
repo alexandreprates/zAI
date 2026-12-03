@@ -100,16 +100,16 @@ The reference is the scripted bot of the judged side against the same learned op
 
 | Metric | Scripted pair | Reference | Latest pair |
 |---|---|---|---|
-| `zombie/encircled_fraction` | 0.250 | - | 0.323 |
-| `zombie/catch_sectors` | 2.458 | - | 2.417 |
-| `zombie/quiet_dispersion_m` | 35.274 | - | 44.296 |
-| `zombie/time_to_catch_s` | 127.944 | - | 169.823 |
-| `human/risky_pickup_fraction` | 1.000 | - | 1.000 |
-| `human/mean_carried` | 1.129 | - | 0.253 |
-| `human/heavy_fraction` | 0.000 | - | 0.000 |
-| `human/door_closes_per_episode` | 0.000 | - | 0.003 |
-| `human/defensive_closes_per_episode` | 0.000 | - | 0.003 |
-| `human/inside_fraction` | 0.068 | - | 0.006 |
+| `zombie/encircled_fraction` | 0.250 | 0.286 | 0.323 |
+| `zombie/catch_sectors` | 2.458 | 2.619 | 2.417 |
+| `zombie/quiet_dispersion_m` | 35.274 | 32.189 | 44.296 |
+| `zombie/time_to_catch_s` | 127.944 | 189.976 | 169.823 |
+| `human/risky_pickup_fraction` | 1.000 | 1.000 | 1.000 |
+| `human/mean_carried` | 1.129 | 0.947 | 0.253 |
+| `human/heavy_fraction` | 0.000 | 0.000 | 0.000 |
+| `human/door_closes_per_episode` | 0.000 | 0.000 | 0.003 |
+| `human/defensive_closes_per_episode` | 0.000 | 0.000 | 0.003 |
+| `human/inside_fraction` | 0.068 | 0.094 | 0.006 |
 
 ## Trajectory analysis (docs/ARCHITECTURE.md 4.10.2 c)
 
