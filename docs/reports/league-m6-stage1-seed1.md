@@ -306,3 +306,128 @@ column moves by a few thousandths between runs). Mean per pair, seed 0 / seed 1:
   a house; 93-95% of these episodes end with the human surviving. This is a tail chase at
   nearly equal speeds (a human with one package walks at the zombies' 0.8 m/s), not a stall or
   a contact that fails to register.
+
+
+## Architect's analysis (130 / 140 M confirmation) (2026-12-02)
+
+Judged under `docs/ARCHITECTURE.md` 4.10.3 on the two generated reports: seed 0 `league-m6-stage1` at 140.1 M (`league-m6-stage1.generated.md`, commit 6c901ec) and seed 1 `league-m6-stage1-seed1` at 130.0 M (`league-m6-stage1-seed1.generated.md`, commit 95456fa). Both run ids continue on S1, so those generated files will be overwritten by the S1 reports; the numbers used here are copied below. "Arena" is the report's cross-play value (384 episodes per cell); "trainer" is threshold + the last `gate/*` margin (384 episodes per count, 1152 per anchor). "Measured" is a printed number, "derived" is arithmetic on printed numbers, "inference" is my reading. I did not re-run anything.
+
+**Verdict:** the 75 m gate is passed in both seeds (streak 2 in both, every condition green with the margins below) and the seeds agree, so advancing to S1 without waiting for the user was correct under 4.10.3 / 4.10.6. No recipe change for S1. One operational correction is recommended (the S1 legs run without `--hold-stage`, item 2).
+
+### 1. Gate check
+
+| Condition | Threshold | Seed 0 (140.1 M) | Seed 1 (130.0 M) | Result |
+|---|---|---|---|---|
+| Anchor, human vs scripted zombies | survived >= 0.80 | arena 0.854, trainer 0.851 | arena 0.820, trainer 0.830 | green; seed 1 is 2-3 pts above the threshold |
+| Anchor, zombies vs scripted human | caught >= 0.80 | arena 0.904, trainer 0.891 | arena 0.839, trainer 0.855 | green |
+| Balance, group A `s_z` | within [0.2, 0.8] | 0.490 over the last 10 M (0.455-0.550), margin 0.255 | margin 0.237; late median 0.449 (the report's 10 M mean of 0.510 contains a resume spike, below) | green, far from both bounds |
+| No forgetting | >= 0.55 per side | human 0.634, zombies 0.705 | human 0.696, zombies 0.656 | green |
+| No regression vs the stage starter | >= -3 pts | human +25.2, zombies +13.9 | human +25.6, zombies +8.2 | green |
+| Progress | +5 pts, or +50 Elo with intervals apart | human +165 Elo (1475 [1461, 1492] vs 1310 [1296, 1326]); zombies +202 (1517 [1501, 1534] vs 1315 [1301, 1331]); both also by points | human +153 (1467 [1452, 1483] vs 1314 [1299, 1328]); zombies +125 (1467 [1451, 1483] vs 1342 [1327, 1357]); both also by points | green on both sides by both routes |
+| Convergence / probe | only for a side without progress | not needed | not needed | not binding |
+| Two consecutive green checks | 2 | streak 2 (second green at 136.3 M) | streak 2 (second green at 125.8 M) | met |
+
+Notes on the table:
+
+- **Seed 1's human anchor.** The 0.789 quoted for the final arena is the 120 M value (`h0012`, the table at the top of this file). The 130 M report prints 0.820 for `h0013` (caught 0.094, so about 0.086 starved, derived). The trainer's check is the better estimate because it has three times the episodes: 0.830 on 1152 episodes, one standard error 1.1 pts, so 2.7 standard errors above 0.80; pooled with the arena's 384 episodes it is 0.828, 2.9 standard errors above (derived; the two samples are of learners a few M steps apart). Not a concern for this gate. What stays true: this anchor has lived at 0.79-0.85 in both seeds since 100 M, the margin is 2-5 pts and not growing, and about half of the losses are starvation, not catches. It does not carry over as a risk in this form: the S1 human anchor is `max(0.60, b_survived + 0.10)` = 0.60 with the measured `b_survived` of 0.451.
+- **Seed 0's red on `balance` after the resume.** I accept it as a tooling artifact, on two pieces of evidence beyond the mechanism: `s_z` per tenth of the run never left 0.39-0.49 and the 10 M window at 140 M is 0.455-0.550; and seed 1's report shows the same spike independently (`s_z` maximum 0.947 inside its last 10 M, which contain its resume at 120 M) while its gate, run with `gate_settle_caps: 2.0`, did not check during it. The fix changes when a check is taken, not a threshold. It should be named in the notification to the user, since it touches the gate's behaviour; I see no reason for them to object.
+- **Zombie progress is no longer thin.** At 120 M seed 1's zombies passed on Elo only (+3.0 pts at the trainer's check); at 130 M they have +8.2 pts and +125 Elo. Seed 0's zombies gained 46 Elo in the last snapshot alone (1471 -> 1517).
+- The `elo_*` and `probe_*` margins in seed 0's trainer line are leftovers of the 100 M probes (gaps 5.1 and 1.0 pts) and of the old Elo row; they are not conditions of 4.10.3.
+- H3's ablation line is identical in both reports (-0.009 [-0.034, +0.016]). It checks out against each table (0.476 - 0.485 and 0.526 - 0.535), so it is a coincidence of rounding, not a copy.
+
+### 2. What the 130 / 140 M numbers mean for S1
+
+Recipe: **no change** to `configs/train/league_m6_gpu.yaml` (optimizers, entropy, `league.*`, guard, shaping coefficients of `configs/env/s1.yaml`, `gate_episodes: 384`, budgets). Reasons: two seeds passed with it, the guard never engaged (0.000 on both sides in both seeds), entropies are flat (human 0.71-0.74, zombies 1.53-1.56) and the one out-of-band value is the familiar zombie `approx_kl` 0.0017-0.0018 that every go run had.
+
+What the last 10-20 M do show (measured), and why it argues for leaving things alone:
+
+- The balance moved towards the zombies while the human flattened: learned-pair `s_z` from the ablation baselines went 0.35 -> 0.50 (seed 0) and 0.41 -> 0.45 (seed 1) between 120 M and the end (derived); the human's last three snapshots are within 15 / 21 Elo and seed 0's human reads "converged: yes", while the zombies still gain 26-46 Elo per snapshot. For S1 this is the helpful direction: the only 5 min measurement on the 100 m map so far (the radius probe's control arm, `h0004` vs `z0004` of the 10 min experiment) is survived 0.765 / caught 0.201 / starved 0.034, i.e. `s_z` 0.218 (derived), below S1's band of [0.25, 0.75]. That pair is not the S1 starters (its zombies had regressed), so it is a warning about where S1 may start, not a prediction.
+- The human's learning rate has no floor (`human.lr_floor` defaults to 0; the zombies have 0.5). At 140 M of a 300 M stage it was at 0.53 of its start, which may be part of the flattening; this cannot be separated from real convergence with these runs.
+
+Operational points (run handling and tooling, free set; none changes the recipe):
+
+1. **`--hold-stage` on both S1 legs.** `logs/queue/pending.txt` has both without it. The S1 minimum budget ends at 240.1 M (seed 0) and 230.0 M (seed 1) of the total, and each leg leaves room for up to three gate checks after that (one every 40 iterations, 3.9 M steps at 768 matches). Two greens in a row would move that seed into `s1_verdict` on its own: the pool resets and the shaping goes to 0 before the other seed is known and before the S1 gate is analysed, which is the opposite of "advance when both seeds agree". It is unlikely by 110 M (item 4) but not excluded, and the cost of preventing it is one flag. Seed 1: add the flag to its queue line. Seed 0 (running): `make experiment-stop RUN=league-m6-stage1` and resume with the flag at any point before 240 M total; the restart costs about 1 M steps of settling.
+2. **Report, balance window:** drop the iterations inside the settle window after a start or resume from "Balance, group A `s_z` over the last 10 M" and from the dynamics table, as the gate now does. Seed 1's 0.510 mean / 0.947 maximum is that artifact.
+3. **Report, anchors:** print the trainer's anchor values and episode count next to the arena's, so the two samples are not confused again.
+4. **Report, Tactics table:** still open from the 10 min analysis. The "Baseline" column is the same in both seeds to the last digit (0.150, 2.462, 26.857) and is not the reference pair of 4.10.2 b, so Z1 and Z2 cannot be judged as defined. This matters from the first S1 report on.
+
+Contingencies, written down now so they are not invented after the fact; none applied:
+
+- `human.lr_floor: 0.5` if S1 is extended past 150 M of the stage with the human still short of progress (its learning rate is then below half of the start value).
+- Zombie `ent_end: 0.003` under the condition already stated in the 10 min analysis (zombie entropy below 1.3 and two consecutive zombie snapshots losing Elo with the human not frozen).
+- If the 10 M mean of `s_z` falls below 0.30 or the human is frozen in more than 20% of the iterations of a 10 M window, do not retune the guard: the levers that move the balance on the verdict map (episode cap, zombie counts, speed) are the user's, and that is a call to the user with the numbers.
+
+### 3. Doors after the radius probe
+
+Measured, all H3 readings so far (survival lost when the close-door action is masked; threshold +3 pts):
+
+| Pair, map | Reading [95%] |
+|---|---|
+| Seed 0, 75 m, 120 M | -0.7 pt [-4.1, +2.8] |
+| Seed 1, 75 m, 120 M | 0.0 pt [-2.5, +2.5] |
+| Seed 0, 75 m, 140 M | -0.9 pt [-3.4, +1.6] |
+| Seed 1, 75 m, 130 M | -0.9 pt [-3.4, +1.6] |
+| 10 min experiment pair, 100 m, 10 min | -3.3 pt [-5.7, -0.8] |
+| Same pair, 100 m, 5 min, close radius 200 m | +1.0 pt [-1.1, +3.2] |
+| Same pair, 100 m, 5 min, close radius 50 m | +0.2 pt [-2.0, +2.4] |
+| Same pair, 100 m, 5 min, close radius 20 m | +0.3 pt [-1.8, +2.5] |
+
+Updated reading:
+
+- **The broadcast hypothesis is not supported, and I withdraw it as the explanation.** In the 10 min analysis I proposed that a 200 m door-close noise on a 100 m map turns a close into a position broadcast and that this makes doors useless or costly. If that were the mechanism for these policies, shrinking the radius to 20 m should have turned the effect positive. It stayed at zero. The limit of the probe is the one stated with it: fixed policies trained at 200 m; it says nothing about what a human trained with a smaller radius would learn.
+- **"Doors cost a little" is withdrawn too.** The -3.3 pts appeared only at 10 min; the same pair at 5 min reads +1.0. What stands is "no effect": eight readings, none above +1.0.
+- **Usage alone caps the criterion (derived).** The masked action can cost at most one survival per close. Seed 1 closes a door 0.012 times per episode, so H3 could not exceed about 1.2 pts there even if every close saved a life; seed 0 (0.082) would need more than a third of its closes to be decisive, the 10 min pair (0.147) one in five. And usage is falling with training: seed 0 from 0.15-0.17 at 120 M to 0.082 at 140 M, seed 1 from 0.023 to 0.012; the human is inside a house 1.2-1.5% of the time.
+- **Inference on why:** the league human has an escape that works without doors. It leaves through the gap of the ring (`gap_escape_cos` 0.54-0.59 against 0.05-0.06 for the scripted human facing the same zombies) and is never static. When it does close a door with a zombie near it gets away 87-89% of the time, and with the action masked it survives just as often, so the close is redundant with the open-field escape in the situations where the policy uses it. That is consistent with what the user saw (the local escape is real) and with the ablation (the outcome of the match does not depend on it).
+- **What is still unknown** is the question that matters for the criterion: whether any human policy can gain 3 pts from doors under the present rules, or whether the league human simply has not found it. Nothing measured so far separates these.
+
+Diagnostics that can separate them, all evaluation or ablation tooling (free), in order of cost:
+
+1. **Paired H3 on the episodes with a close** (CPU, existing arms): among the baseline-arm episodes in which the human closes a door, the survival of the same seeds in the masked arm. It concentrates the effect on the 1-15% of episodes where it can exist instead of diluting it over all of them. Caveat: the arms diverge after the first masked decision, so it is a comparison of matched starts, not of identical situations.
+2. **Best-response humans with and without doors** (GPU, about the cost of two probes): against the frozen final zombies, train the human exploitability probe twice, once as is and once with the close-door action masked throughout, and compare final survival. A difference of 3 pts or more says that doors have value under the rules and the league is not finding it (a training question); no difference says a best-responding human has no use for them either (a rules question). Best run on the S1 snapshots at 100 M, on the verdict map; it replaces diagnostic 2 of the 120 M analysis.
+
+**For the user:** nothing to decide today. To report: (a) the radius is not the lever, so "a smaller `door_close_radius_m`", which I listed as option (b) after the 10 min experiment, is no longer something I would propose; (b) H3 is at zero in eight readings and door use is declining with training; (c) the decision point stays where it was set, the H3 readings of both S1 seeds at 100 M, and by then diagnostic 2 should say whether the question to bring is about the rules (for example the other door opening on a close, untested) or about training (where a reward for door use would itself be the user's decision, 4.10.4). H3 is not waived and nothing here proposes to waive it.
+
+### 4. First S1 report (about 110 M of S1 per seed)
+
+S1 gate thresholds with the measured baselines (survived 0.451, caught 0.194), derived: human anchor >= 0.60; zombie anchor >= 0.582 (3 x 0.194) with the Wilson lower bound above the baseline's upper bound; balance within [0.25, 0.75]; forgetting >= 0.55; regression and progress as on 75 m, against the 75 m finals as stage starters.
+
+**Expectation: streak 2 is not expected in either seed by 110 M, and its absence is not a no-go.** On 75 m the first all-green check came at about 100 M (seed 0) and 120 M (seed 1) and the gate passed at 136 M and 126 M; the zombie snapshots sat at or below their starter until 80-90 M in both seeds, and again in the 10 min experiment. A leg of 110 M holds at most three checks. The base case is 0 or 1 green per seed and a continuation with `--hold-stage` to 150 M of S1 (290 M and 280 M total); the stage's maximum is 300 M of S1 and only a red there is a failed gate.
+
+Read first, because nothing measured predicts it:
+
+- **Zombie anchor against 0.582.** The 75 m finals caught the scripted human in 0.75-0.78 of 10 min episodes on this map, and for the learned pair about half of the 10 min catches came after the fifth minute. If the same holds against the scripted human, the starters begin below the threshold. The trainer logs `anchor/caught` every 20 iterations, so the starting value is already in the running S1's metrics and costs nothing to read now. Below about 0.45 at the start with no rise by 50 M is an early warning; a threshold that looks unreachable is a call to the user (4.10.7), not something to tune around.
+- **Balance against the lower bound.** `s_z` over 10 M windows, and whether the guard froze the human (it engages at 0.25, the gate's own bound).
+
+On track at 110 M, per seed:
+
+| Quantity | On track | Off track |
+|---|---|---|
+| `s_z`, 10 M mean | 0.30-0.70, guard frozen < 20% of iterations | below 0.25 or above 0.75 over 10 M, or a side frozen > 50% |
+| Human anchor | >= 0.70 | below 0.60 |
+| Zombie anchor | >= 0.582 with the Wilson condition, or rising towards it | flat below 0.5 |
+| Human head-to-head vs its starter | >= +5 pts (progress) | below the starter |
+| Zombies head-to-head vs their starter | >= -3 pts and Elo rising over the last 3 snapshots; progress may still be missing | more than 3 pts below the starter with flat or falling Elo over the last 3 snapshots |
+| Zombie entropy / `approx_kl` | >= 1.3 / >= 0.0015 | entropy below 1.3 with two snapshots losing Elo |
+| Starvation in learner pairs | <= 15% | above 25% (ST4 and H2 bound) |
+
+How to read the outcomes:
+
+- On track in both seeds, streak below 2: continue both to 150 M of S1, no analysis needed beyond the report.
+- Off track on the zombie rows in both seeds: the cause is the map, not the dip (the 5 min, 300 M-schedule run removes the two other candidates of the 10 min analysis); analysis before any further budget.
+- Off track in one seed only: continue both to 150 M; the seeds disagree (wait for the user) only if at 150 M one has streak 2 and the other is red on `progress_*`, `regression_*`, `balance` or `forgetting_*`.
+- Streak 2 in both: the S1 gate passed, which is a call to the user; with `--hold-stage` the runs keep training on S1 until then.
+
+Tactics to read in that report (first measurements with 5 min episodes on the verdict map and without the surround term, so `encircled_fraction` becomes evidence):
+
+- H3 in both seeds together with closes per episode and the paired reading; this is the trigger set after the 75 m stage.
+- `noise_response` and `pickup_zombie_dist_m` against the reference pair: the user fixes the Z3 floor and the H1 margin on these numbers (4.10.2). H1 has been on the wrong side of its reference by 17-19 m in every measurement (7.4-8.8 m against 25 m here).
+- Z1 and Z2 from the reference pair's `arena.tactics` metrics (needs report item 4). From the trajectory table at 130 / 140 M: over the chase the learned zombies are more around the human than scripted zombies facing the same human (`encircled_fraction` 0.087 against 0.036 / 0.047, `chase_sectors` 1.90-1.92 against 1.54-1.63, intervals apart), before a catch they are not (`cutoff_pre_catch` 0.87-0.90 against 0.86, overlapping).
+- Z4, currently +17.0 pts [14.6, 19.4] and +13.1 pts [10.7, 15.5].
+- `adjacent_no_catch`, now 15.8% / 15.5% of the learned episodes (10.7-15.2% at 120 M) and about 0.5% for every other pair; measured at 120 M as a tail chase at equal speeds. Whether it grows on S1, and the user's yes / no on the exported `*-flag-*` replays, which is still open.
+
+### 5. For the user
+
+- Notification that the 75 m gate passed in both seeds and S1 started (4.10.7), including the `gate_settle_caps` change and the discarded red.
+- Doors: the three points of section 3; no decision asked.
+- Still open from earlier analyses: the yes / no on the flagged replays; the Z3 floor and the H1 margin, to be set on the first S1 numbers.
+- No game-rule, perception, reward-term, threshold or curriculum change is proposed.
