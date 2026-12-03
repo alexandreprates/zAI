@@ -226,6 +226,7 @@ def build(run_id: str, league_dir: Path, db: Path) -> dict[str, Any]:
     report["tactics"] = {
         k: {
             "baseline": tactics.get("baseline", {}).get(k),
+            "reference": tactics.get("reference", {}).get(k),
             "latest": tactics.get("latest", {}).get(k),
         }
         for k in TACTICS
@@ -353,13 +354,19 @@ def markdown(r: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "## Tactics (arena, latest pair vs the starters' baseline)",
+        "## Tactics (arena)",
         "",
-        "| Metric | Baseline | Latest |",
-        "|---|---|---|",
+        "The reference is the scripted bot of the judged side against the same learned opponent "
+        "(4.10.2 b): scripted zombies against the latest human for `zombie/*`, the scripted "
+        "human against the latest zombies for `human/*`.",
+        "",
+        "| Metric | Scripted pair | Reference | Latest pair |",
+        "|---|---|---|---|",
     ]
     for key, v in r["tactics"].items():
-        lines.append(f"| `{key}` | {fmt(v['baseline'])} | {fmt(v['latest'])} |")
+        lines.append(
+            f"| `{key}` | {fmt(v['baseline'])} | {fmt(v.get('reference'))} | {fmt(v['latest'])} |"
+        )
     lines += trajectory_lines(r.get("trajectory"))
     lines += ablation_lines(r.get("ablations"))
     lines += ["", "## Opponents the learners played (pool)", ""]

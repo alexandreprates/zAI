@@ -57,6 +57,7 @@ def make_league(tmp_path):
         "latest": {"human": "h0002", "zombie": "z0002"},
         "tactics": {
             "baseline": {"zombie/encircled_fraction": 0.1},
+            "reference": {"zombie/encircled_fraction": 0.2},
             "latest": {"zombie/encircled_fraction": 0.3},
         },
     }
@@ -138,8 +139,13 @@ def test_report_of_a_small_league(tmp_path):
     assert z["elo"]["latest"]["elo"] == 1500 and z["elo_spread_last3"] == 80
     assert r["metrics"]["human:league/s_z"]["n"] == 20, "only this run's rows"
     assert r["gate"] == {"gate/balance": 0.1}
-    assert r["tactics"]["zombie/encircled_fraction"] == {"baseline": 0.1, "latest": 0.3}
+    assert r["tactics"]["zombie/encircled_fraction"] == {
+        "baseline": 0.1,
+        "reference": 0.2,
+        "latest": 0.3,
+    }
     text = markdown(r)
+    assert "| `zombie/encircled_fraction` | 0.100 | 0.200 | 0.300 |" in text
     assert "| z0002 |" in text and "1500 [1480, 1520] vs 1400 [1380, 1420]" in text
 
 

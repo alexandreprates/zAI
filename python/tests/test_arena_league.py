@@ -43,6 +43,9 @@ def test_arena_plays_the_elo_set_once_and_reports(tmp_path):
     report = arena.publish(summary)
     assert {e["id"] for e in report["entries"]} >= {"zombie-scripted", "h0002", "z0002"}
     assert report["latest"] == {"human": "h0002", "zombie": "z0002"}
+    # Reference of each side: its scripted bot against the same learned opponent.
+    reference = report["tactics"]["reference"]
+    assert {k.split("/")[0] for k in reference} == {"human", "zombie"}
     assert json.loads((tmp_path / "data" / "arena.json").read_text())["run_id"] == "lg"
     step, scalars = rec.logged[0]
     assert step == 50_000_000

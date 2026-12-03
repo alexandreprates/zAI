@@ -277,6 +277,19 @@ class Arena:
         base = self.results.get(("human-scripted", SCRIPTED_ZOMBIES))
         if base:
             out["baseline"] = base["tactics"]
+        # The reference of docs/ARCHITECTURE.md 4.10.2 (b): the scripted bot of the judged side
+        # against the same learned opponent.
+        ref_z = h and self.results.get((h["id"], SCRIPTED_ZOMBIES))
+        ref_h = z and self.results.get(("human-scripted", z["id"]))
+        reference = {
+            k: v
+            for side, ref in (("zombie", ref_z), ("human", ref_h))
+            if ref
+            for k, v in ref["tactics"].items()
+            if k.startswith(f"{side}/")
+        }
+        if reference:
+            out["reference"] = reference
         return out
 
     def scalars(self, report: dict[str, Any], pool: dict[str, Any]) -> tuple[int, dict[str, float]]:
