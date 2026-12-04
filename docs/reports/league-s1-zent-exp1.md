@@ -155,3 +155,117 @@ h0004 against z0004, 1024 episodes per zombie count [8, 12, 16] and arm, same se
 - human learner (games / its score): zombie-scripted 4143 / 0.87, zombie-starter 10325 / 0.47, z0001 3974 / 0.57, z0002 1868 / 0.61, z0003 422 / 0.71, z0004 0 / 0.50
 - zombie learner (games / its score): human-scripted 0 / 0.50, human-starter 12485 / 0.37, h0001 5079 / 0.44, h0002 2950 / 0.43, h0003 518 / 0.28, h0004 0 / 0.50
 
+## Architect's analysis (2026-12-04)
+
+Judged against the criteria written for this test before it ran (`docs/reports/league-s1-zlr-exp1.md`, architect's analysis, section 3, step 4), every row read on the mean of the 30 M and 40 M snapshots. Sources: the generated report above; for the control and the learning-rate test the tables of `docs/reports/league-s1-zlr-exp1.md` (sections 1 and 2 and the entropy follow-up). "Measured" is a printed number, "derived" is arithmetic on printed numbers, "inference" is my reading. Nothing was re-run; the trainer log and the metrics database were not read, so this run's entropy is known only as the first tenth, the last tenth and the late median, and `s_z` per 10 M is derived from the rounded per-tenth series (a tenth is 4 M). Elo is fitted per run: only differences to each run's own starter are compared. The scripted zombies' row is identical to the other two reports (0.185 / 0.188), so the seeds are shared and the cross-play columns compare directly.
+
+**Verdict: failed, on both clauses of "failed", and the zombie entropy ended in the collapse range.** Continuing the zombies' entropy coefficient from the 75 m stage (0.0031 instead of a restart at 0.005) does not prevent the decline against the starter. It is not adopted, no default changes, and no config, guard, pool or shaping change is made by this analysis.
+
+The headline numbers this analysis was requested with all check out against the report.
+
+### 1. Check against the pre-stated criteria
+
+| Row (mean of 30 M and 40 M) | Worked | Failed | This run | Control (seed 0) | Learning-rate test | Reading |
+|---|---|---|---|---|---|---|
+| Zombie Elo vs the stage starter | within 30 | 70 or more below | -110.5 (-95 / -126; 1261 and 1230 [1212, 1256] vs 1356 [1334, 1379]) | -86.5 | -73.5 | failed |
+| Caught vs the random human | 0.62 or more | - | 0.627 (0.641 / 0.612, starter 0.708) | 0.539 | 0.349 | met by 0.7 pt (one standard error 1.7), falling at every snapshot |
+| Caught vs the human starter | 0.34 or more | - | 0.291 (0.297 / 0.284, starter 0.388) | 0.309 | 0.324 | missed by 5 pts |
+| `s_z` over 30-40 M | 0.42 or more | 0.38 or less | 0.295 (min 0.272, max 0.328) | 0.373 (seed 1: 0.328) | 0.362 | failed, and below both controls |
+| Zombie entropy over 30-40 M | expected 1.45-1.75 | below 1.3 = collapse | 1.17 in the last tenth, late median 1.17 | 1.74 (seed 1: 1.62) | 2.09 | collapse range |
+
+Not a criterion: caught against the scripted human 0.813 (0.815 / 0.810, starter 0.820); control 0.780, learning-rate test 0.655.
+
+All four snapshots as the difference to the run's own starter row (derived; pts of caught rate, 384 episodes per cell assumed, one standard error of a difference about 3.4 pts):
+
+| Stage steps (M) | 10 | 20 | 30 | 40 |
+|---|---|---|---|---|
+| vs random human, this run | -0.7 | -1.8 | -6.7 | -9.6 |
+| vs random human, control / learning-rate test | -3.9 / -22.4 | -11.7 / -31.0 | -13.3 / -30.2 | -15.3 / -39.0 |
+| vs scripted human, this run | 0.0 | +3.2 | -0.5 | -1.0 |
+| vs scripted human, control / learning-rate test | -1.3 / -9.3 | -5.7 / -16.1 | -3.1 / -15.3 | -6.5 / -17.7 |
+| vs human starter, this run | -0.5 | -10.9 | -9.1 | -10.4 |
+| vs human starter, control / learning-rate test | +3.6 / -5.5 | -1.8 / -8.6 | -0.8 / -6.6 | -8.9 / -4.2 |
+| Zombie Elo vs starter, this run | -46 | -77 | -95 | -126 |
+| Zombie Elo vs starter, seed 0 / seed 1 | -35 / -1 | -59 / -70 | -71 / -91 | -102 / -96 |
+| Human Elo vs starter, this run | -10 | +15 | +37 | +32 |
+| `s_z`, 10 M mean, this run (from the tenths, approximate) | 0.46 | 0.40 | 0.35 | 0.295 |
+| `s_z`, seed 0 / seed 1 | 0.469 / 0.435 | 0.446 / 0.421 | 0.410 / 0.331 | 0.373 / 0.328 |
+
+- **Against the bots the zombies held, as in no other S1 start.** The scripted human's column never leaves the starter's level, and the random human's is 6-9 pts better than the control at every snapshot and 28 pts better than the learning-rate test. `noise_response` is 0.768 [0.762, 0.774] (0.662 in the learning-rate test) and `adjacent_no_catch` 5.2% [3.6, 6.8] of the learned episodes (10.3% there).
+- **Against learned humans they fell as in the controls or further.** The Elo path is the controls' within its intervals up to 30 M and 24-30 below them at 40 M; against the human starter the loss is 10 pts from the 20 M snapshot on; against the two newest humans `z0004` catches 0.214 / 0.195 where its starter catches 0.536 / 0.508.
+- **Balance:** equal to the control over the first 10 M, below both controls from 20 M, with two steps (0.42 -> 0.35 at 16-20 M, 0.36 -> 0.29 at 28-36 M). The guard never engaged (minimum of the last 10 M 0.272, bound 0.25).
+- **Entropy and collapse.** The first tenth is 1.70: the stage start raised the zombie entropy from the 75 m stage's 1.55 even with the coefficient continued (the controls read 1.73-1.77 over 0-10 M with the restart), so most of the 0.2 rise at a stage start belongs to the new map and pool, not to the restarted coefficient; the follow-up in `league-s1-zlr-exp1.md` attributed it to the restart and is corrected by this. The last tenth and the late median are both 1.17, so the entropy was flat near 1.17 at the end and passed 1.3 before the last tenth; the report does not say when. By the rule written beforehand this is reported as a collapse and not as "the restart was not the cause". It is a collapse by the number only: the policy that results is the best of the three against bots, Z4 passes (+6.3 pts [+4.3, +8.3]), `zombies_idle` and `zombies_stacked` are zero. Inference: a sharper and more predictable team, not a degenerate one. `approx_kl` 0.0022-0.0023 is the control's.
+- **Needed from `metrics.db`** (does not block anything): `zombie:train/entropy`, `human:train/entropy` and `zombie:train/approx_kl` as means per 10 M for this run. Reading: if the zombie entropy was inside 1.45-1.75 over 0-20 M, the run has a 20 M period at the intended entropy in which the decline is the controls' (-46 / -77 Elo against -35 / -59 and -1 / -70), and the collapse accounts only for what comes after (the lower `s_z`, the larger interaction). If it was under 1.3 by 10-20 M, the run never sat in the intended band and the statement "the decline does not need inflated entropy" rests on seed 1 instead (1.62-1.66 over 20-50 M with the same decline). The conclusion of section 2 is the same in both cases.
+- Throughput fell from 6 490 to 5 410 steps/s over the run; not analysed here (another GPU job may have overlapped).
+
+### 2. The 2 x 2, and what is left of the two explanations
+
+Starters and 40 M snapshots, caught rate (derived from the cross-play):
+
+| Zombies \ Human | Human starter | `h0004` |
+|---|---|---|
+| Zombie starter | 0.388 | 0.508 |
+| `z0004` | 0.284 | 0.195 |
+
+| Term (pts) | This run, 40 M (30 M) | Control | Learning-rate test, 40 M (30 M) |
+|---|---|---|---|
+| Human learner against the old zombies (caught more) | +12.0 (+14.8) | +14.0 | +7.0 |
+| Zombie learner against the old human | -10.4 (-9.1) | -8.9 | -4.2 |
+| Interaction | -20.9 (-21.8) | -11.4 (-11.4) | -11.7 (-5.7) |
+
+One standard error of an interaction is about 5 pts, and the 30 M and 40 M values of a run share the starters' cell, so they are not two independent readings. This run's term is 9.5 pts larger than the control's with a standard error of about 7: larger, not established. For scale, at 150 M of S1 the main seeds read -11.7 and -15.6. What is established is the sign and the order of magnitude: three runs, three zombie entropy levels, and the learned pair is 9-21 pts worse for the zombies than the two separate changes predict.
+
+**Entropy inflation at the stage start: out as the cause of the decline against the starter; in as the cause of the losses against the bots.** There are four entropy paths over 30-40 M of an S1 start, not three: 2.09 (learning-rate test), 1.74 (seed 0), 1.62 (seed 1) and about 1.17 here. Read on the mean of the 30 M and 40 M snapshots:
+
+| Zombie entropy, 30-40 M | 2.09 | 1.74 | 1.62 | ~1.17 |
+|---|---|---|---|---|
+| Caught vs the random human, change from the starter (pts) | -34.6 | -14.3 | n/a here | -8.2 |
+| Caught vs the scripted human, change (pts) | -16.5 | -4.8 | n/a here | -0.8 |
+| Caught vs the human starter, change (pts) | -5.4 | -4.8 | n/a here | -9.8 |
+| Zombie Elo vs the starter | -73.5 | -86.5 | -93.5 | -110.5 |
+| `s_z` over 30-40 M | 0.362 | 0.373 | 0.328 | 0.295 |
+| Interaction (pts) | -8.7 | -11.4 | n/a here | -21.3 |
+
+The bots' columns are monotone in the entropy: the more diffuse the team, the more it loses against opponents that are beaten by going straight to the noise. That part of the S1 dip is entropy, it is now explained, and this run removes it. The rows that the gate reads (the starter head-to-head, Elo, `s_z`) do not improve as the entropy falls; if anything they move the other way. So the entropy path decides how the zombies do against opponents that do not adapt and not whether they hold against the ones that do. Caveat, stated plainly: the test overshot (1.17, not the intended 1.45-1.75), so by itself it would only say "too low is bad too"; the statement rests on the four paths together, with seed 1 sitting at 1.62 inside the intended band and declining like the rest. An intermediate coefficient is not worth a run for that reason.
+
+**Mutual specialisation: the only reading left standing, and this run sharpens it.** Three things, the first two measured:
+
+1. Both learners end worse against the opponent they played most. The human learner played the zombie starter in 10 325 games and scores 0.477 against it where its own starter scored 0.538; the zombie learner played the human starter in 12 485 games and catches it in 0.284 where its starter caught 0.388. The same holds in the control and in the learning-rate test (the human's caught rate against the zombie starter +14.0 and +7.0 pts, the zombies' against the human starter -8.9 and -4.2). The frozen starters are a third to a quarter of each learner's games and do not hold either learner in place: what each learner optimises is the group A opponent.
+2. The human's gain is specific to the lineage opposite it. `h0004` is caught in 0.195 by `z0004` and in 0.508 by the zombie starter; its +32 Elo has overlapping intervals with its starter and is earned against this run's zombie snapshots.
+3. Inference: the sharper the zombie policy, the easier it is to specialise against. The interaction grows as the entropy falls (-8.7, -11.4, -21.3), which is what an opponent that adapts to a more predictable team would produce. Three points with standard errors of 5 pts; a direction, not a result.
+
+What specialisation does not explain by itself is why the zombie side is always the one that loses the exchange: the zombie learner is below its starter against every human of the cross-play, including the current one, so it is not trading generality for an edge anywhere. That is what the exploitability probes measure (can a zombie best response gain on the latest human at all, and is the 140 M starter a better place to start from), and they now carry more of the decision than before.
+
+### 3. Plan
+
+No change of order and no new run. Changes of content:
+
+1. **E2 `league-s1-shares-exp1` (running)** is now the only test of a free lever against the one remaining reading. Criteria unchanged (worked: interaction -5 pts or better, `s_z` over 30-40 M 0.42 or more, zombie Elo within 40 of the starter, human survived 0.80 or more against the scripted zombies and human Elo no more than 20 below its starter; failed: interaction -9 pts or worse or `s_z` 0.38 or less), read on the mean of the 30 M and 40 M snapshots against the same control. It runs at the recipe's entropy (restart at 0.005), so its bots' columns are expected at the control's level (random human about 0.54, scripted human about 0.78), not at this run's; that is not a failure of E2.
+2. **No replication of this run** from seed 1's learners: it failed, changes no default and the differences it rests on are far over 6 pts (4.10.6).
+3. **The entropy coefficient stays as in the recipe.** `zombie.ent_start: 0.0031` is not adopted: it buys 9 pts against the random human and 3 against the scripted one and costs 8 points of `s_z`. The earlier note that the coefficient "must not restart at the switch to `s1_verdict`" is withdrawn with it.
+4. **If E2 works**, its replication and the restart recipe keep the recipe's entropy; whether a lower coefficient adds the bots' columns on top is a later one-key test, not part of the restart.
+5. **Probes** on both seeds by hand after E2, as written; seed 0's slope leg to 340 M only after its probes. Unchanged, including the three outcome branches of the learning-rate analysis: with E1 failed, "both failed" now depends on E2 alone.
+6. **Step 0 for this run** (the per-10 M entropy above) whenever convenient.
+
+### 4. For the user
+
+Nothing here is decided by this analysis, and nothing new is asked.
+
+1. **Balance on the verdict map.** Unchanged, with one more data point: a fourth S1 start reaches `s_z` 0.30 by 40 M and the zombie learner ends 126 Elo below the zombies the run started with, which would still catch today's human in 0.51 of the episodes (the learned ones 0.20). Two of the three explanations I could name inside the free set are now out (step size, entropy). Recommendation unchanged: decide after E2 and the probes; if E2 fails and the zombie probe gap is under 10 pts in both seeds, no free lever is left with evidence behind it and the question of the episode cap, the zombie counts and the zombie speed goes to the user.
+2. **`s1_verdict` as a stage.** Continuing the entropy schedule across a stage switch does not remove the dip (seven of seven stage starts now). The options listed in the learning-rate analysis stand; no decision is needed before the S1 gate is in sight.
+3. **Doors (H3).** -0.6 pt [-2.8, +1.7] with 0.003 closes per episode in the arena: one more reading at zero. Analysed with the forced door-user evaluation, not here.
+4. **To know.** Z4 passes at +6.3 pts [+4.3, +8.3]; `noise_response` 0.768, 17 pts above the proposed Z3 floor of 0.6; H1 on the wrong side by 18.4 m (9.6 m against 28.0 m); H2 met (`mean_carried` 0.258, starved 4.8% in the final pair); over the chase the zombies are more around the human than the reference with separate intervals (`encircled_fraction` 0.100 [0.093, 0.107] against 0.075 [0.069, 0.081], `cutoff_pre_catch` 0.904 against 0.874 with overlapping intervals), at the catch below it (0.227 against 0.283); 47 flagged episodes, all `adjacent_no_catch` in the listed ones.
+5. No game-rule, perception, reward-term, gate-threshold or curriculum change is proposed by this analysis.
+
+
+## Follow-up: entropy per 10 M (metrics database)
+
+Read from `metrics.db` as the analysis asks, means per 10 M of the run:
+
+| Metric | 0-10 M | 10-20 M | 20-30 M | 30-40 M |
+|---|---|---|---|---|
+| `zombie:train/entropy` | 1.631 | 1.461 | 1.307 | 1.169 |
+| `human:train/entropy` | 0.744 | 0.775 | 0.828 | 0.891 |
+| `zombie:train/approx_kl` | 0.0023 | 0.0023 | 0.0023 | 0.0022 |
+
+The zombie entropy falls by about 0.15 per 10 M from the start and crosses 1.3 at about 30 M; the step size is the control's.
