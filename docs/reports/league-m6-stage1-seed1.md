@@ -787,3 +787,115 @@ Nothing here is decided by this analysis.
 3. **Doors (H3):** eleventh reading at zero; decision after the door diagnostic, as before. H3 is not waived and nothing here proposes it.
 4. **H1 as a metric, the Z3 floor (0.6; values 0.784 and 0.740), Z1 at the catch or over the chase, Z4's downward trend, the yes / no on the flagged replays (82 in seed 0, 90 in seed 1):** all open as listed in the two-seed section; the numbers above replace seed 0's.
 5. No game-rule, perception, reward-term, gate-threshold or curriculum change is proposed by this analysis.
+
+
+## Architect's analysis (S1, seed 1, 150 M of the stage) (2026-12-04)
+
+Judged under `docs/ARCHITECTURE.md` 4.10.3 and against the criteria written for this leg in the two-seed section (its section 5). Sources: the generated report of `league-m6-stage1-seed1` at 280.04 M total steps (150.0 M of stage `s1`, which started at 130.0 M; `league-m6-stage1-seed1.generated.md`, commit 072ca7f; it will be overwritten, so the numbers used are copied here), the trainer log `logs/experiments/league-m6-stage1-seed1.log` (group A `s_z` and guard state per 10-iteration window of about 0.98 M steps, the eleven gate lines of the leg), and seed 0's report at 290.0 M (149.9 M of the stage). "Measured" is a printed number, "derived" is arithmetic on printed numbers, "inference" is my reading. Nothing was re-run; the metrics database and the data volume were not read, so the 48 door replays were not listed or watched. Elo is fitted per run and per report: this fit puts the starter at 1306 and `z0011` at 1230 (1300 and 1238 in the 103.5 M report), so only differences inside this fit are used.
+
+**Verdict: stalled.** Both primary rows are on the stalled side, the head-to-head one clearly, and the balance row is too. Unlike seed 0, whose stalled reading sat inside the noise of both bounds, seed 1's head-to-head moved away from the bound during the leg (-12.4 to -15.8 pts). The two seeds agree at 150 M of S1. Consequence as written beforehand: no further budget on the unchanged recipe for this lineage. No config, guard, pool or shaping change is made by this analysis, and the fixed plan is unchanged.
+
+### 1. Check against the pre-stated criteria
+
+| Row | On course | Stalled | Seed 1 at 280 M | Reading |
+|---|---|---|---|---|
+| Zombie Elo vs the stage starter | 30 or less below | 60 or more below | -63: 1243 [1232, 1259] vs 1306 [1295, 1320], intervals apart | stalled by 3 Elo (inside the noise); +13 in the leg from `z0011`, intervals overlapping |
+| Zombies head-to-head vs the starter | -8 pts or better | below -12 pts | -15.8 pts (arena); -14.6 at the trainer's last check (derived from the `regression_zombie` margin -0.116) | stalled, and worse than at 103.5 M (-12.4 arena, -10.9 trainer) |
+| `s_z`, 10 M mean; human frozen in the last 10 M | 0.27 or more, under half | under 0.25, or over half | 0.248 (0.216-0.284; the log windows give 0.248); frozen in 3 of the last 10 windows | not on course; under the 0.25 bound by 0.2 pt |
+| Zombie anchor (trainer) | 0.582 or more at every check | under at two checks in a row | `caught` is in no failing list of the eleven checks; 0.666 at the last one (arena 0.661; starter 0.742) | on course, margin 8 pts |
+
+Stalled needs either of the first two rows; both are met. The expectation written beforehand was "stalled or in between".
+
+Gate: eleven checks in the leg (log, 10:35 to 12:31), streak 0 throughout, all red on `forgetting_zombie`, `regression_zombie` and `progress_zombie`, six of them also on `balance`. The human rows are green at every check (the `progress_human` red of 103.5 M did not return): Elo 1424 [1410, 1441] vs 1327 [1315, 1340], +17.1 pts, anchor 0.898 (trainer 0.886) against a baseline of 0.490. Trainer values at the last check (derived): balance 0.261, `forgetting_zombie` 0.437 (0.435 at 103.5 M), `forgetting_human` 0.674. Zombie entropy 1.48 over the last tenth (late median 1.44; seed 0: 1.58 and 1.54), `approx_kl` 0.0020-0.0021; starvation in learner pairs 3.6%. The entropy contingency (below 1.3 with two snapshots losing Elo while the human is not frozen) is not triggered; 1.44 is a watch item.
+
+One small inconsistency (tooling, free): the `regression_zombie` margin gives -14.6 pts and the `progress_zombie` margin (-0.184) gives -13.4 pts for what should be the same head-to-head value; in seed 0's line the two agree. The stale `progress_zombie` 55.041 of the previous report is gone.
+
+### 2. The leg, window by window
+
+Human frozen (log, window ends, total steps): 237.0-239.9 M (4 windows), 261.6-270.4 M (10), 278.3-279.2 M (2, running at the end). That is 16 of the leg's 47 windows (34%) and about 10% of the stage (derived; seed 0: 45% of its leg, 23% of the stage). The guard engaged four windows into the leg, as expected.
+
+| Snapshot (total M) | z0011 (233.5) | z0012 (243.6) | z0013 (253.6) | z0014 (263.6) | z0015 (273.6) | z0016 (280.0) |
+|---|---|---|---|---|---|---|
+| Zombie Elo (starter 1306) | 1230 | 1229 | 1256 | 1245 | 1231 | 1243 |
+| Change | | -1 | +27 | -11 | -14 | +12 |
+| Human frozen, windows before (derived) | | 4 / 10 | 0 / 10 | 3 / 10 | 7 / 10 | 2 / 7 |
+| Human Elo (starter 1327) | 1384 | 1397 | 1379 | 1410 | 1412 | 1424 |
+| `s_z`, mean of the windows before | | 0.260 | 0.273 | 0.263 | 0.252 | 0.243 |
+
+- **The zombie Elo is flat, and has been for 80 M.** Nine snapshots from `z0007` (70 M of the stage) to `z0016` lie within 1217-1256 with overlapping intervals; the whole recovery from the trough (`z0005`, -116) happened by 70 M. Seed 0 gained 86 Elo from its trough and 18 in its last 40 M.
+- **Freezes do not buy Elo, and here not even balance.** The largest gain (+27) came with no freeze, the freeze-heavy interval lost 14. During the ten frozen windows of 261.6-270.4 M `s_z` read 0.25, 0.27, 0.25, 0.24, 0.26, 0.25, 0.28, 0.23, 0.23, 0.25 (mean 0.251) and the release came on a single window at 0.28, i.e. on noise. In seed 0 a freeze raised `s_z` by 3-5 pts; in seed 1 ten million steps against a human that does not move raised it by nothing. This agrees with the concurrent split of seed 0 (no association) and removes what was left of the reading that the guard produces the zombies' recovery.
+- **The balance keeps drifting to the human**, 0.273 to 0.243 over the last 37 M with the guard engaged a third of the time; the final pair reads survived 0.750 / caught 0.225 / starved 0.025, `s_z` 0.238 (ablation baseline, derived).
+- **The human gained +40 Elo in the leg** with its updates off for a third of it, at a learning rate of about 5e-5.
+
+Absolute level of the zombies (cross-play, caught rate; means derived, about 1 pt of standard error for the five-cell mean):
+
+| Fixed human | Zombie starter | `z0005` (trough) | `z0011` (233.5 M) | `z0013` | `z0015` | `z0016` (280 M) |
+|---|---|---|---|---|---|---|
+| Random (not in the zombies' pool) | 0.529 | 0.424 | 0.409 | 0.440 | 0.458 | 0.458 |
+| Scripted (not in the zombies' pool) | 0.742 | 0.664 | 0.656 | 0.716 | 0.674 | 0.661 |
+| Human starter | 0.328 | 0.268 | 0.328 | 0.331 | 0.297 | 0.312 |
+| `h0007`-`h0011`, mean | 0.403 | 0.241 | 0.282 | 0.342 | 0.307 | 0.339 |
+| `h0014`-`h0016`, mean | 0.403 | - | 0.246 | 0.246 | 0.217 | 0.241 |
+
+- The pattern of seed 0 replicates: an absolute gain against humans that are 40 M or more old (0.241 at the trough, 0.282, 0.339; 6 pts below the starter now), none against the three newest (0.22-0.25 for every snapshot of the leg, 16 pts below the starter), and none against the scripted human.
+- The zombie starter still catches today's human in 0.396 of the episodes (the learned zombies 0.224). The human is still not better against the old zombies than its own starter was: caught 0.396 against 0.328, score 0.594 against 0.608 (seed 0 at 150 M: 0.595 against 0.562).
+- **The interaction term of the learning-rate analysis is present at 150 M in both seeds** (derived as there: learned pair minus what the two separate changes predict): -15.6 pts in seed 1 (0.328 + 6.8 - 1.6 predicts 0.380, measured 0.224) and -11.7 pts in seed 0 (0.357 + 2.6 - 4.7 predicts 0.336, measured 0.219); it was -11.4 at 40 M. One standard error is about 5 pts per value. The human's lead is specific to the zombie lineage it trains against, and it has not shrunk in 110 M. This is the quantity `league-s1-shares-exp1` is judged on.
+
+**Does this lineage reach the gate within its 430 M?** Not on the unchanged recipe (derived): the regression row needs -3 pts and moved from -12.4 to -15.8 in this leg; `forgetting_zombie` is 0.437 against 0.55 and did not move. The zombies read "converged: yes", but the convergence route needs the regression and forgetting rows green as well as a probe gap of 20 pts or less. My estimate that this lineage passes unchanged: under one in ten (seed 0: under one in five). From 280 M on the zombie rate is at its 1.5e-4 floor and the human's falls from about 5e-5 to 0, so any late green would again be a human frozen by schedule.
+
+### 3. Two seeds at 150 M of S1
+
+| Quantity | Seed 0 (290.0 M) | Seed 1 (280.0 M) |
+|---|---|---|
+| Zombie Elo vs the stage starter | -61 | -63 |
+| Zombies head-to-head (arena / trainer) | -12.5 / -11.3 pts | -15.8 / -14.6 pts |
+| Zombie Elo gained in the last leg | +18 in 40 M | +13 in 46.5 M |
+| `s_z`, last 10 M | 0.280 | 0.248 |
+| Human frozen: leg / stage | 45% / 23% | 34% / 10% |
+| Zombie anchor (arena / trainer; starter) | 0.682 / 0.664 (0.828) | 0.661 / 0.666 (0.742) |
+| `forgetting_zombie` (trainer) | 0.442 | 0.437 |
+| Human Elo vs its starter; head-to-head | +107; +18.3 pts | +97; +17.1 pts |
+| Zombie starter / learned zombies vs the latest human (caught) | 0.383 / 0.219 | 0.396 / 0.224 |
+| Interaction term | -11.7 pts | -15.6 pts |
+| Zombies converged (report) | no | yes |
+| Verdict against the pre-stated rows | stalled, both rows inside their noise | stalled, head-to-head clearly |
+
+**The seeds agree**: the same three gate rows are red at every check of both legs, the zombie learner is 61-63 Elo below its starter in both, the balance sits at the gate's lower bound in both with the guard as the regime, and the human rows are green in both. The differences are of degree: seed 0's zombies were still gaining slowly, seed 1's are flat and its head-to-head is 3 pts worse and falling.
+
+**Status under the operating rules.** The S1 gate has not passed in either seed (streak 0), so nothing advances and `--hold-stage` stays. It has not failed at its maximum budget either: both seeds are at 150 M of a 300 M stage (430 M and 440 M total). The seeds do not disagree, so the "wait for the user" rule of 4.10.6 is not what applies. What applies is the call opened at 110 M (balance on the verdict map, a criterion that looks unreachable on the present recipe): this is the third of the three results announced for it, and both lineages are now stopped by the rule written beforehand, which is a decision about run length (free), not a declared gate failure. Declaring the stage failed short of its maximum, or changing what it needs, is the user's.
+
+### 4. Tactics at 280 M (changes since 103.5 M)
+
+- **H3: thirteenth reading at zero**, +0.8 pt [-1.4, +3.0] (survived 0.750 with doors, 0.742 without). Door use did not change: 0.003 closes per episode in the arena's tactics cell (one close in 384 episodes; 0.000 at 103.5 M), 0.000 [0.000, 0.000] in the 768 trajectory episodes, inside a house 0.4-0.5% of the time. That caps the criterion at about 0.3 pt whatever a close is worth.
+- **The 48 door replays are not a sign of more door use (inference, not verified).** The arena plays each human snapshot against every zombie entry, roughly 6 500-7 300 episodes per snapshot; at 0.003 closes per episode that is about 20 episodes with a close, of which up to 4 are exported, so every snapshot that closes doors at all reaches the cap, and 48 is twelve snapshots at the cap. They are the rare tail (about 0.3% of the episodes) made visible, which is what the export was built for. The report's line "Learned episodes in which the human closed a door: 0" refers to the trajectory sample only and reads as a contradiction next to them; the report should print the arena's count of door episodes per snapshot (tooling, free). All closes counted are defensive (0.003 of 0.003); what the 48 episodes look like is the user's to see, and worth it: they show the situations in which this human still chooses a door.
+- **H1:** 10.9 m [10.5, 11.3] against 29.1 m [28.5, 29.6] for the scripted human facing the same zombies, wrong side by 18.2 m. **H2:** met (`mean_carried` 0.231, `heavy_fraction` 0, starved 2.5% in the final pair). `gap_escape_cos` 0.438 against 0.068, `flee_nearest_cos` 0.529 against 0.039; never static, circling in 0.1% of the episodes.
+- **Z1 at the catch:** `encircled_fraction` 0.256 against 0.346 (below), `catch_sectors` 2.395 against 2.308 (above); the reference rests on about 26 catches (derived). Over the chase the learned zombies stay above the reference with separate intervals (`encircled_fraction` 0.136 [0.128, 0.144] against 0.077 [0.071, 0.083], `chase_sectors` 2.05 against 1.92, widest free angle 278 against 298 degrees, `cutoff_fraction` 0.817 against 0.758); `cutoff_pre_catch` 0.912 [0.897, 0.926] against 0.868 [0.835, 0.902] overlaps by half a point.
+- **Z2:** 43.4 m against 31.9 m. **Z3:** `noise_response` 0.742 [0.737, 0.746], unchanged; door half not evaluable.
+- **Z4: pass again**, +6.6 pts [+4.6, +8.6] (+4.0 at 103.5 M, +13.1 at the end of the 75 m stage); the interval's lower end is under the 5 pt threshold, so the two seeds are best read as both near it (seed 0: +8.2).
+- **Flags:** 83 episodes, `adjacent_no_catch` 10.7% [8.5, 12.9] of the learned episodes and 0.4-1.6% for the other pairs; of the eight listed, seven are of that kind and one is `human_circling`. Unchanged.
+
+### 5. Plan
+
+**The fixed plan stands; this reading changes nothing in it.** Order: door diagnostic on seed 0's 290 M pair (running), `league-s1-zent-exp1`, `league-s1-shares-exp1`, the three exploitability probes by hand, seed 0's slope leg to 340 M. Criteria as written in `docs/reports/league-s1-zlr-exp1.md`.
+
+- **Probes after E1 and E2: not a problem, with one condition.** E1 and E2 are separate run ids and do not touch the checkpoints the probes read. The constraint is that the probes of `league-m6-stage1` run before seed 0's slope leg, because that leg moves its `latest.pt`: add the slope leg to the queue only after the two seed 0 probes have finished, so the runner cannot start it behind E2 while the probes are pending. The decision tree written with E1 and E2 uses the zombie probe gap, so nothing is decided until the probes are read; the session after E2 should not be held before them.
+- **Seed 1's probe** (`make probe-gpu ARGS="--run-id league-m6-stage1-seed1 --side both --steps 10000000 --episodes 384"`) can now run; it reads the 280 M pair. Prior from this leg (inference): a small zombie gap, since ten million steps against the frozen human moved `s_z` by nothing; the probe differs in that all of its data comes from that one human.
+- **Seed 1 gets no further leg now.** Its slope is already measured (flat for 80 M, head-to-head falling), and the regime a longer leg would add, the zombie rate at its floor with the human's rate running out, is what seed 0's leg to 340 M measures; one lineage is enough for that. A leg for seed 1 is warranted in one case only: seed 0 reads on course at 340 M, which would reverse the stalled verdict and so needs its second seed (4.10.6). Then: `--resume --hold-stage --total-steps 330000000` (200 M of the stage), after seed 1's probe, with seed 0's criteria unchanged: on course at head-to-head -8 pts or better, the zombie Elo within 40 of the starter and the human frozen in under half of the leg; stalled at head-to-head below -10 pts or under +15 Elo gained in the leg.
+- If E1 or E2 works, seed 1's use is the replication from its 130.0 M learners, as written.
+
+**Changed now (free set): nothing.** `docs/ARCHITECTURE.md` 4.8.9 gets a short entry for the two-seed status.
+
+### 6. For the user
+
+Nothing here is decided by this analysis.
+
+1. **Balance on the verdict map: both seeds are in.** At 150 M of S1 the zombie learner is 61-63 Elo and 12.5-15.8 pts below the zombies each seed started the stage with, `s_z` is 0.25-0.28 with the guard switching the human's learning off for 34-45% of the last leg, and the old zombies would still catch today's human in 0.38-0.40 of the episodes (the learned ones 0.22). Neither lineage reaches the gate on the unchanged recipe at these rates. Not a failed gate (half of the stage's budget is unused) and not a seed disagreement. The user's levers are unchanged (episode cap, zombie counts, zombie speed); the recommendation is unchanged: decide after E1, E2 and the probes, which say whether a free setting moves the balance.
+2. **Doors (H3).** Thirteenth reading at zero, door use unchanged at about 0.3% of the episodes. The decision waits for the door diagnostic. H3 is not waived and nothing here proposes it.
+3. **A reward for "enter the house and close the door" (the user's question; not decided here).** The framing given to the user is right: no door reward exists, it would be a new reward term that pays for a behaviour the definition of done measures (the user's decision, 4.10.4), and the door diagnostic says whether it can help at all. Additions for when it is on the table:
+   - It can only help in one branch. If the best response with doors survives 3 pts more than the one without, doors have value and the league human does not find it; a bonus is then an exploration aid. If the two are equal, a bonus pays for a behaviour that does not help survival: it would fade once removed (door use already fell from 0.15 to 0.003 closes per episode with no reward change) or be farmed while it is on, and H3 would still read zero, because H3 measures survival lost without doors, not door use.
+   - In the first branch a cheaper route exists that needs no reward term: start or seed the league human from the with-doors best response, so the behaviour is in the policy and in the zombies' pool, and see whether the league keeps it. I would try that before a reward.
+   - If a reward is still wanted, the design I would put on the table is narrower than "close a door from inside": pay only when a zombie is within a few metres on the far side of the door just closed and the human is still alive some seconds later, once per episode, annealed to zero inside S1 and not switched off at the stage change, with H3 and the door half of Z3 judged only on the zero-shaping stage. Known side effects to weigh: a house is a trap for an agent that eats every 90 s, so the bonus can raise catches and move the balance for the wrong reason, which would blur item 1.
+   - Limit of the diagnostic either way: it is played against frozen zombies that have almost never seen a human inside a house (0.5% of the decisions), so a value found there is an upper bound; zombies that adapt may take it back.
+   - In the other branch the question is about the rules (the other door opening on a close, the number and layout of houses), also the user's.
+4. **Open as before:** H1 as a metric (wrong side by 18.2 m), the Z3 floor (0.6 proposed; values 0.784 and 0.742), Z1 at the catch or over the chase, the `forgetting` threshold on S1 (0.437 and 0.442 against 0.55), `s1_verdict` and the dip after every stage start, the yes / no on the flagged replays (83 and 82 episodes).
+5. No game-rule, perception, reward-term, gate-threshold or curriculum change is proposed by this analysis.
