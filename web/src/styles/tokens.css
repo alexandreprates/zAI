@@ -1,0 +1,75 @@
+/* Design tokens ("Night field station"): moss-tinted ink surfaces, bone text, no chromatic
+   accent in the chrome. Colour is reserved for data: human = blue, zombie = lime, outcomes take
+   the winner's hue, red only means failed / error. */
+:root {
+  color-scheme: dark;
+  /* surfaces */
+  --bg: #101413;
+  --surface: #171c1b;
+  --surface-2: #1e2523;
+  --surface-3: #262e2b;
+  --overlay: rgb(16 20 19 / 0.86);
+  --scrim: rgb(6 8 8 / 0.72);
+  /* borders */
+  --line: #2b3431;
+  --line-strong: #3d4844;
+  /* text */
+  --text: #e9e5d8;
+  --text-2: #a9ad9f;
+  --text-3: #868d82;
+  --text-inverse: #101413;
+  /* accent = bone */
+  --accent: #e9e5d8;
+  --accent-hover: #ffffff;
+  --accent-wash: rgb(233 229 216 / 0.08);
+  /* sides and outcomes */
+  --human: #5b9df0;
+  --human-wash: rgb(91 157 240 / 0.14);
+  --zombie: #86ab2c;
+  --zombie-bright: #a6c93a;
+  --zombie-wash: rgb(134 171 44 / 0.16);
+  --arena: #c2910f;
+  --survived: var(--human);
+  --caught: var(--zombie-bright);
+  --starved: #e8c547;
+  --door: #e08a4f;
+  --flag: #e0609a;
+  --food: #e8c547;
+  --pass: #2fb5a0;
+  --pass-wash: rgb(47 181 160 / 0.16);
+  --fail: #ef6461;
+  --fail-wash: rgb(239 100 97 / 0.16);
+  --warn: #e8c547;
+  /* spacing (4 px base) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  /* radii: controls 4, containers 6, pills only for chips and badges */
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-pill: 999px;
+  /* type */
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-id: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-md: 13px;
+  --t-lg: 15px;
+  --t-xl: 18px;
+  --t-2xl: 24px;
+  --lh-tight: 1.25;
+  --lh: 1.45;
+  /* elevation: floating layers only */
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px var(--line-strong);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --focus-inset: inset 0 0 0 2px var(--accent);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur: 120ms;
+  /* inline glyphs for inputs (no asset files) */
+  --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23868d82' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='5.2' cy='5.2' r='3.2'/%3E%3Cpath d='M7.7 7.7 10.5 10.5'/%3E%3C/svg%3E");
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23a9ad9f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+}

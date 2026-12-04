@@ -1,0 +1,984 @@
+/* Episodes, Replays and Live: the browser column, the player (stage with its 2D / 3D views,
+   the HUD beside it, the transport bar and scrubber) and the Live side column. `scene3d.ts`
+   relies on `.fp-overlay` and `.fps`; the stage is `position: relative` with `.view` children. */
+
+/* [ browser 300px | player pane ] */
+.player-layout {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+/* --- browser ----------------------------------------------------------------------------- */
+.browser {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.browser-filters {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.browser-filters .input {
+  width: 100%;
+}
+
+.browser-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.browser .chip {
+  padding: 0 6px;
+}
+
+.browser-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 24px;
+}
+
+.browser-row .select,
+.browser-row .btn {
+  height: 24px;
+}
+
+.browser-row.it .range-out {
+  width: auto;
+  min-width: 76px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Two range inputs on one track: only the thumbs take the pointer. */
+.range2 {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+}
+
+.range2::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  background: var(--surface-3);
+  border-radius: 2px;
+}
+
+.range2 .range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  pointer-events: none;
+}
+
+.range2 .range::-webkit-slider-runnable-track {
+  background: none;
+}
+
+.range2 .range::-moz-range-track {
+  background: none;
+}
+
+.range2 .range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 8px;
+  height: 16px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.range2 .range::-moz-range-thumb {
+  width: 8px;
+  height: 16px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.range2 .range:focus-visible {
+  box-shadow: none;
+}
+
+.range2 .range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--focus);
+}
+
+.range2 .range:focus-visible::-moz-range-thumb {
+  box-shadow: var(--focus);
+}
+
+.browser-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.browser-list:focus-visible {
+  box-shadow: var(--focus-inset);
+}
+
+.vspace {
+  position: relative;
+}
+
+.row.ep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  text-decoration: none;
+  font-stretch: 88%;
+}
+
+.row.ep:focus-visible {
+  box-shadow: var(--focus-inset);
+}
+
+.ep-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.ep-name .id {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* The outcome word gives way to a long name (the glyph already says it). */
+.ep-name .meta {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row[aria-selected="true"] .ep-name .id {
+  font-weight: 600;
+}
+
+.ep-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ep-tail .dur {
+  min-width: 30px;
+  text-align: right;
+  color: var(--text-2);
+}
+
+.oc {
+  display: inline-grid;
+  place-items: center;
+}
+
+.oc.survived {
+  color: var(--survived);
+}
+
+.oc.caught {
+  color: var(--caught);
+}
+
+.oc.starved {
+  color: var(--starved);
+}
+
+.oc.door {
+  color: var(--door);
+}
+
+.oc.flag {
+  color: var(--flag);
+}
+
+.group-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 0 var(--s3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.group-head .n {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.group-head.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: -28px;
+}
+
+.browser-state {
+  padding: var(--s2) 0;
+}
+
+.browser-state .empty {
+  padding: var(--s5) var(--s3);
+}
+
+.browser-state .error-panel {
+  margin: var(--s2) var(--s3);
+}
+
+.browser-foot {
+  flex: none;
+  min-height: 25px;
+  padding: var(--s1) var(--s3);
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--t-sm);
+}
+
+/* --- player pane ------------------------------------------------------------------------- */
+.player-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.player-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.player-id {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.player-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.player-title .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.player-sub {
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.player-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.player-actions .btn,
+.drawer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.btn.drawer-toggle {
+  display: none;
+  flex: none;
+}
+
+.drawer-scrim {
+  display: none;
+}
+
+.player-empty {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+
+/* [ stage | HUD 200px ] over the transport bar */
+.player {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--bg);
+}
+
+.player .transport {
+  grid-column: 1 / -1;
+}
+
+.player:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #0d1110;
+  overflow: hidden;
+}
+
+.stage .view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.stage .view canvas {
+  display: block;
+}
+
+.stage-note {
+  position: absolute;
+  z-index: 4;
+  top: var(--s3);
+  left: var(--s3);
+  padding: 2px var(--s2);
+  background: var(--overlay);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+}
+
+/* HUD: a column beside the stage, never over the map. */
+.hud {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s3);
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  font-size: var(--t-sm);
+  overflow-y: auto;
+}
+
+.hud.idle .hud-row {
+  opacity: 0.5;
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 18px;
+}
+
+.hud-row .k {
+  color: var(--text-3);
+}
+
+.hud-row .v {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hud .meter {
+  display: inline-block;
+  width: 64px;
+  height: 4px;
+  background: var(--surface-3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.hud .meter > i {
+  display: block;
+  height: 100%;
+  background: var(--food);
+  border-radius: 2px;
+}
+
+.hud .meter.low > i {
+  background: var(--fail);
+}
+
+.hud .noise {
+  justify-content: flex-start;
+  gap: var(--s2);
+  color: var(--text-2);
+}
+
+.noise-food {
+  color: var(--food);
+}
+
+.noise-door {
+  color: var(--door);
+}
+
+/* Outcome banner at the top of the HUD: a `.badge` at --t-xl. */
+.hud-outcome {
+  display: flex;
+  justify-content: center;
+  padding-bottom: var(--s2);
+}
+
+.hud-outcome .badge {
+  height: 30px;
+  padding: 0 var(--s3);
+  font-size: var(--t-xl);
+}
+
+/* Overlay on the stage (match finished, connection lost). */
+.stage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: var(--s3);
+  background: var(--overlay);
+}
+
+/* End of a replay: the last frame stays visible, the panel sits in the bottom right corner. */
+.stage-overlay.end {
+  place-items: end end;
+  background: none;
+  pointer-events: none;
+}
+
+.stage-overlay.end .panel {
+  pointer-events: auto;
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+}
+
+.stage-overlay .panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  padding: var(--s4) var(--s5);
+  box-shadow: var(--shadow-float);
+  text-align: center;
+}
+
+.overlay-badge .badge {
+  height: 26px;
+  padding: 0 var(--s3);
+  font-size: var(--t-lg);
+}
+
+.overlay-title {
+  font-size: var(--t-lg);
+  font-weight: 600;
+}
+
+.overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.toast {
+  position: absolute;
+  z-index: 6;
+  top: var(--s3);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 6px var(--s3);
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-float);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+
+/* --- transport bar ----------------------------------------------------------------------- */
+.transport {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s1) var(--s4) var(--s2);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.transport-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-height: 32px;
+}
+
+.transport-row.views {
+  gap: var(--s1) var(--s3);
+  min-height: 28px;
+}
+
+.transport .btn {
+  height: 24px;
+}
+
+.transport .btn.icon {
+  width: 24px;
+}
+
+.transport .btn.primary.icon {
+  width: 32px;
+  height: 32px;
+}
+
+.transport .seg > button {
+  height: 22px;
+}
+
+.transport .select.speed {
+  width: 62px;
+  height: 24px;
+}
+
+.transport .time {
+  margin: 0 var(--s2);
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.transport .time .now {
+  color: var(--text);
+}
+
+.scrub {
+  position: relative;
+  flex: 1;
+  min-width: 140px;
+  height: 24px;
+  margin: 0 var(--s2);
+  border-radius: 2px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.scrub[aria-disabled] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.scrub .track {
+  position: absolute;
+  inset: 10px 0;
+  background: var(--surface-3);
+  border-radius: 2px;
+}
+
+.scrub .fill {
+  position: absolute;
+  inset: 10px auto 10px 0;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.scrub .thumb {
+  position: absolute;
+  top: 4px;
+  width: 4px;
+  height: 16px;
+  margin-left: -2px;
+  background: var(--accent-hover);
+  border-radius: 2px;
+}
+
+.scrub.dragging .thumb,
+.scrub:hover .thumb {
+  width: 6px;
+  margin-left: -3px;
+}
+
+.scrub .marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Events sit above the track. */
+.scrub .mark {
+  position: absolute;
+  top: 2px;
+  width: 2px;
+  height: 6px;
+  margin-left: -1px;
+}
+
+.scrub .mark.door {
+  background: var(--door);
+}
+
+.scrub .mark.food {
+  background: var(--food);
+}
+
+.scrub .mark.end {
+  top: 4px;
+  left: 100%;
+  width: 3px;
+  height: 16px;
+  margin-left: -3px;
+  background: var(--text-3);
+}
+
+.scrub .mark.end.caught {
+  background: var(--caught);
+}
+
+.scrub .mark.end.survived {
+  background: var(--survived);
+}
+
+.scrub .mark.end.starved {
+  background: var(--starved);
+}
+
+/* A zombie within 15 m of the human, below the track. */
+.scrub .danger {
+  position: absolute;
+  bottom: 4px;
+  height: 3px;
+  min-width: 1px;
+  background: var(--zombie);
+  opacity: 0.7;
+}
+
+.scrub .tooltip {
+  bottom: 100%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 20;
+  max-width: 280px;
+  padding: 6px 8px;
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-float);
+  font-size: var(--t-sm);
+  pointer-events: none;
+}
+
+.offscreen {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+}
+
+/* First-person view (scene3d.ts): end-of-episode tint and the ?fps=1 overlay. */
+.fp-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  color: #fff;
+  font-size: var(--t-2xl);
+  font-weight: 600;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.6);
+}
+
+.fps {
+  position: absolute;
+  left: var(--s3);
+  bottom: var(--s3);
+  padding: 2px 6px;
+  background: var(--overlay);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font: var(--t-sm) var(--font-id);
+  pointer-events: none;
+}
+
+/* --- Live side column -------------------------------------------------------------------- */
+.side-title {
+  flex: none;
+  padding: var(--s3) var(--s3) var(--s2);
+}
+
+.match-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.match-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 6px var(--s3);
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid transparent;
+}
+
+.match-row:hover {
+  background: var(--accent-wash);
+}
+
+.match-row[aria-current="true"] {
+  background: var(--surface-3);
+  border-left-color: var(--accent);
+}
+
+.match-row .btn {
+  flex: none;
+  height: 24px;
+}
+
+.match-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+}
+
+.match-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.match-link .meta {
+  color: var(--text-3);
+  font-size: var(--t-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-match-panel {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+
+.new-match-panel > summary {
+  padding: var(--s2) var(--s3);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.new-match-panel > summary:focus-visible {
+  box-shadow: var(--focus-inset);
+}
+
+.new-match {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  max-height: 60vh;
+  padding: var(--s1) var(--s3) var(--s3);
+  overflow-y: auto;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+}
+
+.form-row .input,
+.form-row .select {
+  width: 100%;
+  min-width: 0;
+}
+
+.new-match .btn {
+  align-self: flex-start;
+  min-width: 96px;
+}
+
+.form-note {
+  color: var(--warn);
+  font-size: var(--t-sm);
+}
+
+.form-error {
+  color: var(--fail);
+  font-size: var(--t-sm);
+}
+
+/* Below 1100 px the browser is a drawer and the HUD a strip above the transport bar. */
+@media (max-width: 1100px) {
+  .player-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .browser {
+    position: absolute;
+    z-index: 10;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 300px;
+    max-width: 88vw;
+    display: none;
+    box-shadow: var(--shadow-float);
+  }
+  .player-layout.drawer-open .browser {
+    display: flex;
+  }
+  .player-layout.drawer-open .drawer-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    background: var(--scrim);
+  }
+  /* Nothing selected: the list is the screen. */
+  .player-layout.none .browser {
+    position: static;
+    display: flex;
+    width: auto;
+    max-width: none;
+    border-right: 0;
+    box-shadow: none;
+  }
+  .player-layout.none .player-pane,
+  .player-layout.none .drawer-scrim {
+    display: none;
+  }
+  .btn.drawer-toggle {
+    display: inline-flex;
+  }
+  .player {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .hud {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--s4);
+    padding: var(--s1) var(--s4);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    overflow: visible;
+  }
+  .hud-row {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .hud .meter {
+    width: 48px;
+  }
+  .hud-outcome {
+    padding: 0;
+  }
+  .hud-outcome .badge {
+    height: 18px;
+    padding: 0 6px;
+    font-size: var(--t-xs);
+  }
+  .player-head {
+    padding: var(--s2) var(--s3);
+  }
+  .transport {
+    padding: var(--s1) var(--s3) var(--s2);
+  }
+}
+
+@media (max-width: 800px) {
+  .player-head {
+    flex-wrap: wrap;
+  }
+  .player-title .seed {
+    display: none;
+  }
+  .scrub {
+    order: 10;
+    flex-basis: 100%;
+    margin: 0;
+  }
+}

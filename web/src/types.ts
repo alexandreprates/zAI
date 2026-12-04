@@ -182,13 +182,37 @@ export interface CrossplayRow {
   survived: number;
 }
 
+/** Tactic metrics of the arena (`arena.tactics`), keyed `human/<name>` / `zombie/<name>`. */
+export type TacticValues = Record<string, number | null>;
+
+export interface ArenaTactics {
+  /** The latest learned pair. */
+  latest?: TacticValues;
+  /** The scripted pair. */
+  baseline?: TacticValues;
+  /** The stage starters. */
+  reference?: TacticValues;
+}
+
 export interface ArenaReport {
   run_id: string;
   updated: number;
-  anchor: string;
+  /** Curriculum stage the arena is following (e.g. `s1`). */
+  stage?: string;
+  /** Entry whose Elo is pinned at 1000 (e.g. `zombie-scripted`). */
+  anchor?: string;
   entries: ArenaEntry[];
   crossplay: CrossplayRow[];
   latest: { human: string | null; zombie: string | null };
+  tactics?: ArenaTactics | null;
+}
+
+/** One message of `GET /api/metrics/stream` (SSE). */
+export interface MetricEvent {
+  run_id: string;
+  model: string;
+  step: number;
+  scalars: Record<string, number | null>;
 }
 
 export interface LeagueReport {
