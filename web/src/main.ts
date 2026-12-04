@@ -228,8 +228,9 @@ function outcomeIcon(outcome: string): string {
 }
 
 /** Episodes recorded under `currentRun` (replays with `match_id === run_id`: the trainer's
- * periodic episodes and the trajectory analysis' flagged ones) as one select in iteration
- * order, next to the button back to the curves; choosing one plays it and keeps the strip. */
+ * periodic episodes, the arena's door episodes and the trajectory analysis' flagged ones) as
+ * one select in the order they were written, next to the button back to the curves; choosing
+ * one plays it and keeps the strip. */
 function renderRunReplays(): void {
   const el = $("run-replays");
   const run = currentRun;
@@ -239,7 +240,14 @@ function renderRunReplays(): void {
     el.replaceChildren();
     return;
   }
-  own.sort((a, b) => a.episode - b.episode || a.id.localeCompare(b.id));
+  // Chronological: the trainer's episodes, the arena's door episodes and the flagged ones
+  // interleave by the time they were written, never by their names.
+  own.sort(
+    (a, b) =>
+      a.created_at - b.created_at ||
+      a.episode - b.episode ||
+      a.id.localeCompare(b.id, undefined, { numeric: true }),
+  );
   const label = document.createElement("span");
   label.className = "label";
   label.textContent = "Episodes recorded during training";

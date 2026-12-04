@@ -105,6 +105,8 @@ export interface ReplaySummary {
   id: string;
   match_id: string;
   episode: number;
+  /** Unix seconds at which the replay was written. */
+  created_at: number;
   seed: number;
   human: string;
   zombies: string;
