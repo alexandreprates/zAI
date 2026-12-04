@@ -1099,3 +1099,65 @@ Criteria, written before the runs (survived, close minus the masked control on t
 3. **Off the table meanwhile:** the door reward, the distilled door-user starter and the high-entropy interaction head.
 4. **Related and open as before:** H1 (wrong side by 18 m, same suspected cause in the pickup radius) and the balance of the verdict map.
 5. This analysis changes no game rule, perception, reward term, gate threshold, curriculum stage or default.
+
+
+## Door follow-ups F1-F3 (2026-12-04)
+
+The follow-up arms of section 4 above, run as `python -m arena.door_script --confirm` on the CPU: 4098 episodes per arm, seed 0's 290 M pair except F2. Source: the tables printed in `logs/experiments/doorscript-f1-{8T,8P}-r{0,40,100}.log`, `doorscript-f2-seed1-{8T,8P}-r20.log` and `doorscript-f3-8T-wait15-r20.log` (not in the repository), which I read and checked against the numbers below; the 20 m rows of seed 0 are the confirmation of the previous section. I did not re-run anything and did not read the code.
+
+**Verdict: the close-noise radius is not a sufficient lever, and branch C replicates on seed 1.** No arm at any radius reaches +3 pts. The trap gains about 2 pts only when the close is nearly silent (0 or 20 m) and nothing from 40 m up; a close behind the human is neutral at radius 0 and harmful at every radius above it. No value of the PRD constant makes H3 reachable as written.
+
+### 1. Result
+
+Survived, close arm minus the masked control of the same call, points, 95% interval. Each call measures its own learner, default (200 m) arm and control, so the 200 m arm appears once per call.
+
+| Pair | Variant | Close radius (m) | Close minus control | 200 m arm of the same call | Closes / ep | Survived % (arm / control / learner) |
+|---|---|---|---|---|---|---|
+| seed 0 | 8T | 0 | +2.2 [+1.2, +3.2] | -0.3 [-1.4, +0.8] | 0.54 | 54.2 / 52.0 / 72.6 |
+| seed 0 | 8T | 20 | +1.6 [+0.6, +2.7] | -0.9 [-2.1, +0.2] | 0.58 | 54.2 / 52.6 / 74.3 |
+| seed 0 | 8T | 40 | -0.2 [-1.3, +0.9] | -0.9 [-2.1, +0.2] | 0.58 | 52.4 / 52.6 / 74.3 |
+| seed 0 | 8T | 100 | -0.1 [-1.2, +0.9] | -0.1 [-1.2, +0.9] | 0.50 | 53.0 / 53.1 / 72.6 |
+| seed 0 | 8P | 0 | +0.1 [-1.2, +1.5] | -5.0 [-6.5, -3.5] | 1.29 | 59.8 / 59.7 / 72.6 |
+| seed 0 | 8P | 20 | -1.8 [-3.3, -0.3] | -7.1 [-8.6, -5.5] | 1.30 | 57.6 / 59.4 / 74.3 |
+| seed 0 | 8P | 40 | -3.6 [-5.1, -2.0] | -7.1 [-8.6, -5.5] | 1.29 | 55.9 / 59.4 / 74.3 |
+| seed 0 | 8P | 100 | -5.7 [-7.2, -4.2] | -5.9 [-7.4, -4.4] | 1.20 | 53.6 / 59.3 / 72.6 |
+| seed 1 (F2) | 8T | 20 | +1.5 [+0.5, +2.6] | +0.2 [-0.9, +1.3] | 0.53 | 54.9 / 53.4 / 73.9 |
+| seed 1 (F2) | 8P | 20 | -3.4 [-5.0, -1.8] | -6.4 [-8.1, -4.7] | 1.49 | 59.6 / 63.0 / 73.9 |
+| seed 0 (F3) | 8T, wait 15 s, 2 zombies | 20 | +0.8 [+0.1, +1.5] | -0.3 [-1.0, +0.4] | 0.22 | 45.6 / 44.9 / 70.3 |
+
+Trap arms: 1.15-1.19 zombies inside at the close in F1 and F2, 2.25 in F3 (605-621 closes per arm against about 2000); every close had a zombie inside. Time to the next contact within 4 m: 70-80 s with the close against 64-68 s masked in F1 and F2, 63-68 s against 55 s in F3, with 71-88% of those times cut short by the end of the episode. Starvation is about 21% in every 8T arm and 27% in F3, against 3-7% for the learner.
+
+Two notes on the data:
+
+- The 40 m calls reproduce the earlier confirmation exactly (learner 74.3%, 8T -0.9, 8P -7.1); the 0 m and 100 m calls do not (learner 72.6% with different caught / starved splits, 8P at 200 m -5.0 and -5.9). I did not establish why. The pairing inside a call is not affected, and every difference above is taken inside one call; the spread of the 200 m arm across calls (8P -5.0 to -7.1, 8T -0.1 to -0.9) is the size of the intervals.
+- F3 makes 0.22-0.23 closes per episode, below the 0.3 I set as the condition for reading it. I report it and draw only the negative conclusion from it.
+
+### 2. Reading against the criteria
+
+- **"The radius is a sufficient lever" (8T at +3 pts or more, lower bound above zero, at 40 m or more): not met.** At 40 m and at 100 m the trap is at zero, upper bound +0.9. The proportional value of the PRD constant (40 m) is indistinguishable from 200 m for the trap.
+- **"The radius is not enough" (8T below +3 pts at every radius including 0): met.** The best arm is the silent close at +2.2; its upper bound is +3.2, so a true value of 3 is not strictly excluded at radius 0, but a close that makes no sound is not a setting of the constant so much as the removal of the rule.
+- **"The residue is geometry, not noise" (8P at radius 0 with the upper bound below zero): not met.** At radius 0 a close behind the human is worth +0.1 [-1.2, +1.5]. This corrects the inference of the previous section: the harm of P is the noise, all of it (derived: -5.0 at 200 m, -5.7 at 100, -3.6 at 40, -1.8 at 20, +0.1 at 0), not the twin door or the numbers. What geometry does account for is the absence of a gain: a silent door closed in the face of the followers changes survival by nothing. H was not run at radius 0, so its residue at 20 m (-4.7) remains unattributed.
+- **F2: branch C replicates.** Every upper bound on seed 1's pair is below 3 pts (highest +2.6). The trap's gain at 20 m is replicated in the sense set beforehand (lower bound +0.5; seed 0 +0.6), and the two estimates agree (+1.5, +1.6), as do P's (-3.4, -1.8 with overlapping intervals).
+- **F3: the trap does not scale.** With 2.25 zombies inside instead of 1.2 the arm is at +0.8 [+0.1, +1.5], far from +3. Derived, per close per episode: 3.6 pts against 2.8 (seed 0) and 2.8 (seed 1) for the plain trap at the same radius, so nearly twice the zombies trapped buys at most a quarter more per close, while waiting for the second zombie cuts the closes by 60% and costs the script another 7 pts of survival (control 44.9% against 52.6%). Not branch B; the distilled start stays closed.
+
+**What is established now** (measured or derived):
+
+- The value of a close as a function of the radius is monotone and steep for both manoeuvres, and the whole useful range is below 40 m. On a 100 m map with 8-16 zombies a 40 m circle already reaches enough of them to cancel what the door stops.
+- The ceiling of the radius lever is about +2 pts for the best manoeuvre found (trap, silent) and 0 for the common one (close behind). Neither meets H3's 3 pts, and both are measured against zombies that have met almost no closed doors in training, so against adapted zombies they are upper bounds.
+- The cost of going to a house is unchanged by any radius: every scripted arm is 13-25 pts below the learner. Even a rule under which a close gains 2 pts leaves a policy that seeks out doors far worse than one that ignores houses; only a human that happens to be at a door would profit.
+- Four searches now agree (league training, the 20 M best response, the forced uses, the radius sweep with a replication), and the last one removes the main rule-side explanation I had left open.
+
+**What remains open** (inference): whether the twin-door rule is what holds H down, and whether a door that held zombies for longer than one detour would be worth more. Neither is measurable without a simulation change.
+
+### 3. Recommendation for the user's decision
+
+Game rules, PRD constants and the definition of done are the user's decision; nothing is changed here.
+
+- **(b) smaller close radius: ruled out as a way to make H3 reachable**, at any value. It remains available for a different purpose, to stop a close from being harmful, but only at 20 m or less (a tenth of the PRD value, with no rationale in the PRD: the proportional 40 m does nothing for the trap and leaves P at -3.6), and it would cost new league legs in two seeds for a gain of at most 2 pts in a manoeuvre the learner has no reason to travel for. I do not recommend it.
+- **(c) twin-door rule off: not measured, and less promising than before.** The silent pass-through shows that stopping the followers is worth nothing by itself; what (c) would add is a house that can be sealed, whose value comes from the human being unreachable, which is the degenerate pattern the flags exist to catch, so it needs the limit of (d) to be acceptable.
+- **(d) timed doors or zombies slowed at a door: not ruled out and not supported.** It is the only route left by which doors could matter by rule. It is a new game mechanic, to be designed, implemented, evaluated with the script and then trained in two seeds, on behalf of the side that already leads (human survival 72-74% against the latest zombies, `s_z` 0.25-0.28).
+- **(a) keep the rules and redefine or waive H3: recommended.** The evidence says that "does not close doors" is the correct policy under the PRD rules, and that the nearest rule changes do not alter that. I recommend redefining over waiving, so that the human still has three tactic criteria: the candidate is the escape through the gap of an encirclement, which `arena.trajectory` already measures and which is the behaviour the user saw in the door episode, without requiring the door. H1 has to be settled in the same decision (wrong side by 18 m in every S1 reading, suspected cause the 100 m pickup radius), or the human still has 1 of 3; the threshold of the replacement is the user's to set once the trajectory numbers of both seeds are laid out.
+
+**Further measurement before the decision: none needed.** The choice between (a) and (b) is settled by the data above. The one cheap arm left, 8H at radius 0 (about 25 min of CPU), would say whether the twin door is what costs H its residue; it bears only on (c) and (d) and is worth running only if the user wants a door mechanic examined, in which case the next step is a design for (d) brought to the user, not more arms of the present script.
+
+Unchanged: the door reward, the distilled door-user starter and the high-entropy interaction head stay off the table; no queue, recipe or default change.
