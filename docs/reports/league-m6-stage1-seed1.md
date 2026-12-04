@@ -899,3 +899,80 @@ Nothing here is decided by this analysis.
    - In the other branch the question is about the rules (the other door opening on a close, the number and layout of houses), also the user's.
 4. **Open as before:** H1 as a metric (wrong side by 18.2 m), the Z3 floor (0.6 proposed; values 0.784 and 0.742), Z1 at the catch or over the chase, the `forgetting` threshold on S1 (0.437 and 0.442 against 0.55), `s1_verdict` and the dip after every stage start, the yes / no on the flagged replays (83 and 82 episodes).
 5. No game-rule, perception, reward-term, gate-threshold or curriculum change is proposed by this analysis.
+
+
+## Door diagnostic on seed 0's 290 M pair (2026-12-04)
+
+`python -m arena.door_probe --run-id league-m6-stage1` on seed 0's 290 M pair: stage S1 (`configs/env/s1.yaml`, counts 8/12/16), two human best responses fine-tuned from the league human for 20 M steps each against the frozen final zombies (`/checkpoints/zombie/league-m6-stage1/latest.pt`), one with the close-door action and one with it masked for the whole training; 1024 evaluation episodes per count, 3072 per arm, same seeds. Source: `door_probe.json` in the league directory (not in the repository). "Measured" is a number of that file, "derived" is arithmetic on it, "inference" is my reading. I did not re-run anything.
+
+**Verdict:** by the letter of the criterion written beforehand (a gap of 3 pts or more between the two best responses is a training question, no gap a rules question) the result is "no gap". The criterion's premise did not hold, so that reading is not valid: the best response trained with doors does not use them either. **The diagnostic does not separate the rules from exploration.** H3 stays open, a cheap follow-up that does not depend on exploration is proposed below, and nothing about doors should be decided on this result.
+
+### 1. Result
+
+| Arm | Survived | Caught | Starved | Door closes / episode |
+|---|---|---|---|---|
+| learner, doors allowed | 0.7448 | 0.2158 | 0.0394 | 0.0046 |
+| learner, close-door masked | 0.7288 | 0.2324 | 0.0387 | 0 |
+| best response trained with doors | 0.7965 | 0.1709 | 0.0326 | 0.0023 |
+| best response trained with close-door masked | 0.7894 | 0.1673 | 0.0433 | 0 |
+
+| Difference in survived | Value [95%] |
+|---|---|
+| `survived_learner` (learner, doors minus masked) | +1.6 pts [-0.6, +3.8] |
+| `survived_best_response` (with doors minus masked) | +0.7 pt [-1.3, +2.7] |
+| `survived_training_with_doors` (best response with doors minus learner with doors) | +5.2 pts [+3.1, +7.3] |
+| best response masked minus learner masked (derived) | +6.1 pts [+3.9, +8.2] |
+
+Per-iteration survival of both best responses stayed at 0.74-0.82 for the whole training, with no trend.
+
+### 2. Reading
+
+What it establishes (measured or derived):
+
+- **Neither best response uses doors.** 0.0023 closes per episode is about 7 closes in 3072 episodes; the league human makes about 14. Twenty million steps of PPO against a fixed opponent halved the little door use there was. At that rate the with-doors arm cannot differ from the masked arm by more than about 0.2 pt whatever a close is worth, so the +0.7 pt between them is the difference between two training runs of the same door-free behaviour.
+- **The learner's H3 is at zero again:** +1.6 pts [-0.6, +3.8], the fourteenth reading and the largest sample so far.
+- **Door-free play against these zombies is worth at least 0.79-0.80 survived**, 5 to 6 pts above the league human, in both arms.
+
+What it does not establish:
+
+- **Whether doors have value under the current rules.** The test compares "PPO started from the league human, with the action available" against "the same with the action masked". The league human closes a door in under 0.5% of its episodes, its interaction head has no reason to try the action, and a useful door manoeuvre is a sequence (reach a house, pass the door, close it at the right moment, leave by the other door) of which no single step is rewarded; a close on its own tells every zombie within 200 m where the human is. PPO fine-tuning from that start had no realistic chance to find such a sequence in 20 M steps, and the masked arm reaching the same score says nothing about it. "No gap" is therefore evidence about exploration from this starting policy, not about the rules.
+- **Correction of my earlier note** ("a value found there is an upper bound", item 3 of the previous section). Two different bounds were mixed. A door value found against frozen zombies would be an upper bound on its value against zombies that adapt; that stays true and is not what happened. The gap this diagnostic measured is a *lower* bound on the value of doors against these zombies, because it is limited by what the search found, and a lower bound of zero is uninformative.
+- The same blind spot applies to the radius probe of 2026-12-02 (H3 at +1.0 / +0.2 / +0.3 pt with the close noise at 200 / 50 / 20 m): it was read on policies that close a door 0.08-0.15 times per episode and never adapted to the smaller radius. "The 200 m close noise is not the cause" is not supported, and not refuted either.
+
+**The +5.2 pts** (and +6.1 without doors) are unrelated to doors; they are a 20 M step version of the human exploitability probe:
+
+- The frozen zombies concede at least 5-6 pts more to a human trained against them alone: caught falls from 0.216-0.232 to 0.167-0.171. This is well inside the 20 pt limit of the strength criterion, and it sets the expectation for seed 0's 10 M human probe (a gap of at most about this size).
+- The league human is not a best response to the latest zombies, as expected: it trains against a pool, and the guard had its updates switched off in 45% of the last leg.
+- For the balance question it points the same way as every S1 reading: the zombies are weaker against a best-responding human than the learned pair shows (caught 0.17 instead of 0.22), while the guard already holds the human back.
+- Inference, not verified: the flat training curves say the gain came within the first iterations, which fits quick specialisation on one opponent better than a new skill; reading the first iterations of the two curves in the metrics database would confirm it.
+
+### 3. Follow-up: a forced door-user (evaluation only, free set)
+
+The open question is whether a door manoeuvre, executed deliberately, is worth anything against these zombies. That can be measured without any learner having to discover it. Geometry (derived from 3.2): a house is 12 x 8 m with the doors on opposite walls, so a close behind the human puts 8-12 m of detour, 10-15 s at 0.8 m/s, between it and the zombies that follow it, and nothing between it and zombies on the other side. The situation it would pay in is the tail chase at about 1.2 m that the learned pair is in for 10-15% of its episodes.
+
+Tool to build: `arena.door_script`, a wrapper around the league human (seed 0, 290 M) that takes control when its trigger fires, using the simulator's state (privileged on purpose: the question is existence, and it makes a negative result stronger), and hands control back afterwards. Against the same frozen zombies, `s1.yaml`, counts 8/12/16, CPU, next to the queue.
+
+- **Trigger:** nearest zombie within X m, X in {4, 8, 15}; an open door within 20 m that the human reaches at least 2 s before any zombie (straight-line times at the human's current speed and 0.8 m/s); hunger timer at 30 s or more, or a package carried. Cooldown 20 s after the hand-back.
+- **Manoeuvre P (pass through):** walk through the door, close it from inside as soon as the action is unmasked, leave by the twin door, hand back 5 m outside.
+- **Manoeuvre H (hold):** as P, but wait inside until a zombie is within 4 m of the open door, close that door and leave by the other; up to 3 closes; leave anyway at a hunger timer of 20 s with nothing carried.
+- **Arms:** the 6 variants (3 x 2), each also with the close-door action masked (same route through the house, no close), plus the plain learner: 13 arms of 3072 episodes on the door probe's seeds. Then the best variant and its masked control on fresh seeds with 4096 episodes per arm (interval about +/-1.9 pts), which is the reading that counts.
+- **Validity check before reading:** at least 0.5 triggers per episode and a close in at least 70% of the triggers; otherwise the door distance and the margin are widened first.
+- **One extra arm for the rules question:** the best variant and its control with `noise.door_close_radius_m: 20` (existing key, evaluation only).
+
+Criterion, written before the run (confirmation seeds):
+
+- **A, doors have value:** the script with the close survives at least 2 pts more than the plain learner, lower bound above zero. A training (exploration) question. Next step without a reward term: distil the scripted door-user into a human starter with the existing distillation tooling and see whether a best response, then the league, keeps the behaviour.
+- **B, local value only:** A not met, but the script with the close survives at least 3 pts more than its masked control, lower bound above zero. The close helps where it is used and the trip to the house costs more than it returns. Next: the same best-response pair as this diagnostic started from a human distilled from the script (GPU, 2 x 20 M, behind the queued probes).
+- **C, no value found:** in all six variants the upper bound of close minus masked control is below 3 pts. A rules question, on evidence that does not depend on exploration; the limit is that six hand-written uses are not every use. The radius arm then says whether the noise is part of it.
+- Anything else is inconclusive and is reported as such.
+
+Not recommended as the first step: a best response with the entropy of the interaction head held high (a free setting). It makes the human close doors wherever one is in reach, each close is heard by every zombie within 200 m, and the action is punished before the sequence around it exists. It becomes worth a run in branch B, together with the distilled start.
+
+### 4. For the user
+
+Nothing here is decided by this analysis.
+
+1. **H3 (keep / redefine / waive):** recommendation keep, unchanged, and decide nothing on this result. Fourteen readings at zero say the league human does not use doors; none of them says doors are useless.
+2. **A reward for entering a house and closing the door:** not now. It is only on the table in branch A or B, and in A the distilled start comes first. In branch C it would pay for a behaviour that does not help survival.
+3. **Rule changes (the twin door opening on a close, the 200 m close noise, number of houses):** not now; they are the question only in branch C. The radius arm of the follow-up gives the first evidence on the noise with doors actually in use; an evaluation with the twin-door rule off would need a new configuration switch in the simulation, which I would build only if the user wants that rule examined.
+4. The follow-up is evaluation tooling on the CPU and changes neither the queue (`league-s1-zent-exp1` running, `league-s1-shares-exp1`, the probes, seed 0's slope leg) nor any default.
