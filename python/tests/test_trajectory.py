@@ -5,6 +5,7 @@ from arena.trajectory import (
     Trajectories,
     analyze,
     cutoff_fraction,
+    door_episodes,
     flagged,
     ring,
     sectors_occupied,
@@ -115,6 +116,8 @@ def test_flags_catch_degenerate_episodes():
     assert m["door_toggling"][0] and m["door_closes"][0] == 13
     assert m["defensive_closes"][0] == 13 and m["defensive_close_escape"][0] == 1.0
     assert [flags for _, flags in flagged(m)][0][0] in FLAGS
+    assert door_episodes(m) == [(0, 13)]
+    assert door_episodes(analyze(make(still, parked, OUTCOME_TRUNCATED))) == []
 
 
 def test_noise_response_reads_zombies_running_to_a_pickup():

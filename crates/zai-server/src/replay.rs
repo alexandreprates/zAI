@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use zai_sim::env::INTERACT_CLOSE_DOOR;
 use zai_sim::{Config, Env, HumanAction};
 
 use crate::matches::Agent;
@@ -69,6 +70,9 @@ pub struct ReplaySummary {
     pub zombie_model: Option<String>,
     pub outcome: String,
     pub length: usize,
+    /// Decisions in which the human closed a door (policies and bots only pick unmasked
+    /// actions, so a logged close-door action took effect).
+    pub door_closes: usize,
 }
 
 impl Replay {
@@ -85,6 +89,11 @@ impl Replay {
             zombie_model: self.zombie_model.clone(),
             outcome: self.outcome.clone(),
             length: self.actions.len(),
+            door_closes: self
+                .actions
+                .iter()
+                .filter(|a| a.get(1) == Some(&INTERACT_CLOSE_DOOR))
+                .count(),
         }
     }
 
@@ -248,6 +257,28 @@ mod tests {
         assert!(loaded.verify());
         assert_eq!(store.list().len(), 1);
         assert!(store.load("../etc/passwd").is_none());
+    }
+
+    #[test]
+    fn summaries_count_the_decisions_that_closed_a_door() {
+        let mut replay = record(
+            Config {
+                episode_cap_s: 10.0,
+                ..Config::original()
+            },
+            3,
+        );
+        let logged = replay.summary().door_closes;
+        assert_eq!(
+            logged,
+            replay
+                .simulate(replay.actions.len())
+                .episode_stats()
+                .door_closes as usize
+        );
+        replay.actions[0][1] = INTERACT_CLOSE_DOOR;
+        replay.actions[2][1] = INTERACT_CLOSE_DOOR;
+        assert_eq!(replay.summary().door_closes, logged + 2);
     }
 
     #[test]

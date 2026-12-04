@@ -10,7 +10,8 @@ spawn layout (zombies that spawn spread out already come "from several sides").
     python -m arena.trajectory --run-id ID [--episodes 256] [--flag-replays 8]
 
 writes `trajectory.json` into the league directory (picked up by `arena.report`) and up to
-`--flag-replays` flagged episodes as replays the viewer lists under the run.
+`--flag-replays` flagged episodes as replays the viewer lists under the run (`ID-flag-*`), and
+`--door-replays` learned episodes in which the human closed a door (`ID-door-*`).
 """
 
 import argparse
@@ -406,6 +407,12 @@ def flagged(metrics: dict[str, np.ndarray]) -> list[tuple[int, list[str]]]:
     return out
 
 
+def door_episodes(metrics: dict[str, np.ndarray]) -> list[tuple[int, int]]:
+    """(environment, door closes) of the episodes in which the human closed a door."""
+    closes = metrics["door_closes"]
+    return [(e, int(closes[e])) for e in range(len(closes)) if closes[e] > 0]
+
+
 def replay_of(tr: Trajectories, env: int, config: dict[str, Any]) -> dict[str, Any]:
     """Replay fields of one recorded episode (re-simulated for its final state hash)."""
     seed, n = tr.seeds[env], int(tr.length[env])
@@ -453,6 +460,9 @@ def main() -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--num-threads", type=int, default=8)
     parser.add_argument("--flag-replays", type=int, default=8, help="flagged episodes to export")
+    parser.add_argument(
+        "--door-replays", type=int, default=8, help="episodes with a door closed to export"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     root = Path(os.environ.get("ZAI_CHECKPOINT_DIR", "checkpoints"))
@@ -494,9 +504,29 @@ def main() -> None:
         "zombie": str(z_path),
         "pairs": {},
         "flagged": [],
+        "door_episodes": [],
     }
     data = os.environ.get("ZAI_DATA_DIR")
-    exported = 0
+    exported = {"flag": 0, "door": 0}
+
+    def export(kind: str, limit: int, tr: Trajectories, env: int, cfg: dict[str, Any]) -> Any:
+        """Writes one learned episode as the replay `ID-<kind>-zN-<env>`, up to `limit`."""
+        if not data or exported[kind] >= limit:
+            return None
+        rid = f"{replay_id_prefix(args.run_id)[:40]}-{kind}-z{cfg['zombie_count']}-{env}"
+        replay = {
+            "id": rid,
+            "match_id": args.run_id,
+            "episode": 0,
+            "created_at": int(time.time()),
+            "human": "policy",
+            "zombies": "policy",
+            **replay_of(tr, env, cfg),
+        }
+        write_replay(Path(data) / "replays", replay)
+        exported[kind] += 1
+        return rid
+
     for name, (hf, zf) in pairs.items():
         collected: dict[str, list[np.ndarray]] = {}
         for n in counts:
@@ -516,22 +546,15 @@ def main() -> None:
             if name != "learned":
                 continue
             for env, flags in flagged(metrics):
-                item = {"zombies": n, "seed": tr.seeds[env], "flags": flags, "replay": None}
-                if data and exported < args.flag_replays:
-                    rid = f"{replay_id_prefix(args.run_id)[:40]}-flag-z{n}-{env}"
-                    replay = {
-                        "id": rid,
-                        "match_id": args.run_id,
-                        "episode": 0,
-                        "created_at": int(time.time()),
-                        "human": "policy",
-                        "zombies": "policy",
-                        **replay_of(tr, env, cfg),
-                    }
-                    write_replay(Path(data) / "replays", replay)
-                    item["replay"] = rid
-                    exported += 1
-                report["flagged"].append(item)
+                rid = export("flag", args.flag_replays, tr, env, cfg)
+                report["flagged"].append(
+                    {"zombies": n, "seed": tr.seeds[env], "flags": flags, "replay": rid}
+                )
+            for env, closes in door_episodes(metrics):
+                rid = export("door", args.door_replays, tr, env, cfg)
+                report["door_episodes"].append(
+                    {"zombies": n, "seed": tr.seeds[env], "door_closes": closes, "replay": rid}
+                )
         merged = {k: np.concatenate(v) for k, v in collected.items()}
         report["pairs"][name] = summarize(merged)
     (league_dir / "trajectory.json").write_text(json.dumps(report, indent=1))

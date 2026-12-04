@@ -423,6 +423,14 @@ def trajectory_lines(t: dict[str, Any] | None) -> list[str]:
         lines.append(
             f"- replay `{item['replay']}` ({item['zombies']} zombies): {', '.join(item['flags'])}"
         )
+    if "door_episodes" in t:
+        doors = t["door_episodes"]
+        lines += ["", f"Learned episodes in which the human closed a door: {len(doors)}."]
+        for item in [d for d in doors if d.get("replay")]:
+            lines.append(
+                f"- replay `{item['replay']}` ({item['zombies']} zombies): "
+                f"{item['door_closes']} closes"
+            )
     return lines
 
 

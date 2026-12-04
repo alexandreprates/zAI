@@ -112,6 +112,8 @@ export interface ReplaySummary {
   zombie_model?: string;
   outcome: string;
   length: number;
+  /** Decisions in which the human closed a door. */
+  door_closes: number;
 }
 
 export interface MetricPoint {

@@ -220,6 +220,9 @@ const OUTCOME_ICONS: Record<string, string> = {
   starved: "🍖",
 };
 
+/** Marks an episode in which the human closed a door. */
+const DOOR_ICON = "🚪";
+
 function outcomeIcon(outcome: string): string {
   return OUTCOME_ICONS[outcome] ?? "·";
 }
@@ -255,17 +258,18 @@ function renderRunReplays(): void {
       const name = k !== undefined ? `it ${r.episode} · #${k}` : r.id.replace(`${run}-`, "");
       return {
         key,
-        label: `${outcomeIcon(r.outcome)} ${name}`,
-        title: `${r.id}: ${r.outcome}, ${r.human_model ?? r.human} human vs ${r.zombie_model ?? r.zombies} zombies, ${r.length} decisions`,
+        label: `${outcomeIcon(r.outcome)}${r.door_closes > 0 ? DOOR_ICON : ""} ${name}`,
+        title: `${r.id}: ${r.outcome}, ${r.human_model ?? r.human} human vs ${r.zombie_model ?? r.zombies} zombies, ${r.length} decisions, ${r.door_closes} door closes`,
         open: () => watch(`/ws/replay/${r.id}`, key, run),
       };
     }),
   );
   const legend = document.createElement("span");
   legend.className = "legend";
-  legend.textContent = Object.entries(OUTCOME_ICONS)
-    .map(([outcome, icon]) => `${icon} ${outcome}`)
-    .join("  ");
+  legend.textContent = [
+    ...Object.entries(OUTCOME_ICONS).map(([outcome, icon]) => `${icon} ${outcome}`),
+    `${DOOR_ICON} door closed`,
+  ].join("  ");
   el.replaceChildren(label, back, select, legend);
 }
 

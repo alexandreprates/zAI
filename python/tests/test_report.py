@@ -160,3 +160,8 @@ def test_trajectory_section_reads_against_the_reference_pairs():
     new = trajectory_lines({**base, "pairs": pairs})
     assert "| Metric | Learned | Scripted zombies vs learned human | Scripted pair |" in new
     assert "| `new` | 0.500 [0.400, 0.600] | - | - |" in new
+    assert not any("closed a door" in line for line in new), "reports without the list"
+    doors = [{"zombies": 8, "seed": 1, "door_closes": 2, "replay": "run-door-z8-3"}]
+    listed = trajectory_lines({**base, "pairs": pairs, "door_episodes": doors})
+    assert "Learned episodes in which the human closed a door: 1." in listed
+    assert "- replay `run-door-z8-3` (8 zombies): 2 closes" in listed
