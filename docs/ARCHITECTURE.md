@@ -536,7 +536,7 @@ M6 in total (three stages) is about 42 h at the current throughput and about 22 
 
 #### 4.8.6 Arena: Elo, exploitability probe, tactic metrics
 
-**Status (2026-11-27): implemented**: `arena/elo.py` (Newton-fitted Bradley-Terry with the single anchor and a Gaussian prior, binomial bootstrap), `arena/league.py` (`Arena`: Elo set, cross-play into `crossplay.jsonl`, `arena.json`, `arena` metrics), `arena/probe.py` (fine-tunes with the single-side trainers in a subprocess, gaps into `probes.jsonl` and `probe/<side>_gap`), the server's `GET /api/leagues{,/{id}}` (`leagues.rs`) and the viewer's league panel (`web/src/league.ts`: cross-play heatmap, pool tables with Elo, PFSP weight and learner score); `make arena-gpu`, `make probe-gpu`. Not yet: probe checkpoints entering the pool as exploiters (the pool belongs to the trainer process), and the gate checklist (M6.5).
+**Status (2026-11-27): implemented**: `arena/elo.py` (Newton-fitted Bradley-Terry with the single anchor and a Gaussian prior, binomial bootstrap), `arena/league.py` (`Arena`: Elo set, cross-play into `crossplay.jsonl`, `arena.json`, `arena` metrics), `arena/probe.py` (fine-tunes with the single-side trainers in a subprocess, gaps into `probes.jsonl` and `probe/<side>_gap`), the server's `GET /api/leagues{,/{id}}` (`leagues.rs`) and the viewer's League tab (`web/src/screens/league.ts`: gate checklist, Elo ladder, cross-play heatmap, tactics table, pool tables with PFSP weight and learner score); `make arena-gpu`, `make probe-gpu`. Not yet: probe checkpoints entering the pool as exploiters (the pool belongs to the trainer process), and the gate checklist (M6.5).
 
 **Process.** `python -m arena.league --run-id <id>` runs as a second process in the trainer container (`make arena-gpu`), on the same GPU (small batches) with 3 simulation threads (the league trainer drops to 17). It watches `pool.json`, plays each new snapshot against the **Elo set** of the other side (the last 10 snapshots of the stage, scripted, random, the stage's references) with `arena.matches.play` extended to return per-episode outcomes and tactic rows. That is 128 episodes per training zombie count on fixed seeds per matchup; results are appended to `crossplay.jsonl` and never recomputed. Cost: a new human/zombie snapshot pair needs ~26 matchups, about 2-4 min on S0, so the arena stays idle most of the time between snapshots.
 
@@ -565,7 +565,7 @@ Baselines for every metric: scripted vs scripted and random, measured at stage s
 **How results reach the viewer.**
 - Scalars: the trainer posts under `run_id` with models `human` and `zombie` (two `MetricsLogger`s); the arena posts with model `arena` (already accepted by `metrics.rs`) under the same `run_id`, at the snapshot's env step, so one run in the viewer shows all three. No schema change in `metrics.rs`.
 - Tables that are not time series (snapshot list with Elo and intervals, cross-play matrix, PFSP weights, gate checklist, stage history): `pool.json` (trainer) and `arena.json` (arena) under `<ZAI_DATA_DIR>/leagues/<run_id>/`, served merged by a new `GET /api/leagues` and `GET /api/leagues/{id}` in `api.rs`, mirrored in `web/src/types.ts`.
-- Web: `charts.ts` gets `/gate/`, `/anchor/`, `/elo/` and `/tactics/` at the front of `ORDER`; the key conventions below reuse the existing `baseline_`, `_lo` / `_hi` and `_zN` grouping. A new `web/src/league.ts` panel (shown when `/api/leagues/{id}` exists for the selected run) draws the cross-play heatmap (human snapshots x zombie snapshots, cell = human score), the snapshot table, the PFSP weights and the gate checklist.
+- Web: `web/src/curves/grouping.ts` puts `/gate/`, `/anchor/`, `/elo/` and `/tactics/` at the front of `ORDER`; the key conventions below reuse the existing `baseline_`, `_lo` / `_hi` and `_zN` grouping. The League tab of a run (`web/src/screens/league.ts`, present when `/api/leagues/{id}` exists for the run) draws the cross-play heatmap (human snapshots x zombie snapshots, cell = human score), the snapshot table, the PFSP weights and the gate checklist.
 
 **Metric keys** (new; the existing `train/*`, `episode/*` and `perf/*` stay):
 
@@ -596,7 +596,7 @@ Baselines for every metric: scripted vs scripted and random, measured at stage s
 | Vector env | `zai-py` `VecEnv` | `final_stats`; `VecEnv.from_groups` (one call for all groups) after M6.0 confirms the gain. |
 | Legacy adapter, distillation | none | New `zai_env/legacy.py` (`adapt_v1`), `zai_rl/distill.py`. |
 | Server | `policy.rs` (`obs_dim` check), `api.rs`, `metrics.rs` | `obs_version` check; `GET /api/leagues{,/{id}}`; `metrics.rs` unchanged. |
-| Viewer | `charts.ts`, `types.ts` | `ORDER` entries; new `league.ts`; types mirrored. |
+| Viewer | `curves/grouping.ts`, `types.ts` | `ORDER` entries; new `screens/league.ts`; types mirrored. |
 | Python bots | `bots/scripted_{human,zombie}.py` | Read meters from the v2 fields (absolute `x, y` now `/500`); a test checks that they choose the same actions as v1 on the same states (through the adapter). |
 
 #### 4.8.8 Acceptance criteria for M6

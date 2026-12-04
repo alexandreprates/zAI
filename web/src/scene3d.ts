@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { easeFear, fearLevel } from "./fear";
 import { headingYaw, lerpYaw, verticalFov, visibility } from "./firstperson";
 import type { InitFrame, SnapshotFrame } from "./types";
+import { reducedMotion } from "./ui/motion";
 
 // Radial fog: three's default fog uses view depth, which at the edges of a 120 degree view
 // would show objects up to twice the fog range away; vision is a radius (4.9.6).
@@ -23,12 +24,12 @@ const COLORS = {
   houseFloor: 0xd6c9b0,
   wall: 0xf6f2e9,
   border: 0xa9a294,
-  doorClosed: 0xd9534f,
+  doorClosed: 0xe08a4f,
   doorOpen: 0x3ecf8e,
   food: 0xf5c451,
-  human: 0x3d8bfd,
+  human: 0x5b9df0,
   humanScared: 0xffd83a,
-  vision: 0x3d8bfd,
+  vision: 0x5b9df0,
   zombie: 0x6cc24a,
   zombieDark: 0x2f4a22,
   zombieEye: 0xf2e7a6,
@@ -37,13 +38,15 @@ const COLORS = {
   tooth: 0xf3eedb,
   eye: 0xffffff,
   pupil: 0x1b1f26,
-  noise: [0x7d8594, 0xe0a82e, 0xd9534f],
+  noise: [0x7d8594, 0xe8c547, 0xe08a4f],
 };
 
 const SCARED = new THREE.Color(COLORS.humanScared);
 const WALL_HEIGHT = 2.4;
 const WALL_THICKNESS = 0.3;
 const RING_MS = 900;
+/** Reduced motion: rings are drawn at their full radius for this long, without expanding. */
+const STATIC_RING_MS = 500;
 const FALL_MS = 600;
 const MAX_FOOD = 512;
 // First person: eye height, the caught camera's resting height, and zombies drawn 1.75 m tall
@@ -127,6 +130,7 @@ export class Scene3D {
   private overlay = document.createElement("div");
   private fpsEl: HTMLElement | null = null;
   private frameTimes: number[] = [];
+  private observer: ResizeObserver | null = null;
 
   constructor() {
     const r = this.renderer;
@@ -181,8 +185,33 @@ export class Scene3D {
       this.fpsEl.className = "fps";
       el.appendChild(this.fpsEl);
     }
-    new ResizeObserver(() => this.resize()).observe(el);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(el);
     this.resize();
+  }
+
+  /** Stops rendering, releases the WebGL context and removes the canvas and overlays. */
+  destroy(): void {
+    this.setActive(false);
+    this.observer?.disconnect();
+    this.controls.dispose();
+    for (const ring of this.rings) this.disposeRing(ring);
+    this.rings = [];
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+    this.overlay.remove();
+    this.fpsEl?.remove();
+  }
+
+  /** Forgets the current match (the scene keeps its last map until the next `setInit`). */
+  clear(): void {
+    this.prev = this.curr = null;
+    this.endedAt = 0;
+    for (const ring of this.rings) this.disposeRing(ring);
+    this.rings = [];
+    this.overlay.style.opacity = "0";
+    this.overlay.textContent = "";
   }
 
   /** Starts or stops rendering (the hidden view does not draw). */
@@ -670,14 +699,16 @@ export class Scene3D {
   }
 
   private update(now: number): void {
+    // With reduced motion the rings do not expand and the scared human does not tremble.
+    const still = reducedMotion();
     this.rings = this.rings.filter((ring) => {
-      const k = (now - ring.born) / RING_MS;
+      const k = (now - ring.born) / (still ? STATIC_RING_MS : RING_MS);
       if (k >= 1) {
         this.disposeRing(ring);
         return false;
       }
-      ring.line.scale.setScalar(Math.max(0.01, ring.radius * Math.min(1, k * 1.5)));
-      (ring.line.material as THREE.LineBasicMaterial).opacity = 1 - k;
+      ring.line.scale.setScalar(Math.max(0.01, ring.radius * (still ? 1 : Math.min(1, k * 1.5))));
+      (ring.line.material as THREE.LineBasicMaterial).opacity = still ? 0.7 : 1 - k;
       // First person: all noise is the human's own; the HUD flashes it instead.
       ring.line.visible = this.mode !== "first";
       return true;
@@ -707,7 +738,7 @@ export class Scene3D {
     this.fear = easeFear(this.fear, dead ? 0 : fearLevel(c, curr.zombies), now - this.fearAt);
     this.fearAt = now;
     if (this.human.face) this.setFear(this.human.face, 0.3, this.fear);
-    this.human.body.position.z = curr.paused ? 0 : Math.sin(now / 28) * 0.012 * this.fear;
+    this.human.body.position.z = curr.paused || still ? 0 : Math.sin(now / 28) * 0.012 * this.fear;
     this.vision.position.copy(ground(hx, hy));
     this.vision.rotation.y = Math.atan2(c.hy, c.hx);
     const first = this.mode === "first";

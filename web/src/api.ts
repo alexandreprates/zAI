@@ -29,8 +29,38 @@ export const getLeague = (runId: string) =>
   fetch(`/api/leagues/${encodeURIComponent(runId)}`).then((r) =>
     r.status === 404 ? null : json<LeagueReport>(r),
   );
-export const listMetrics = (runId: string) =>
-  fetch(`/api/metrics?run_id=${encodeURIComponent(runId)}`).then((r) => json<MetricPoint[]>(r));
+
+/** Response body as text, for lists that are compared before they are parsed. */
+export async function getText(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.text();
+}
+
+/** All metric points of a run (up to ~15 MB), read as a stream so the caller can show byte
+ * progress; `total` is `null` when the server sends no `content-length`. */
+export async function fetchMetrics(
+  runId: string,
+  onProgress?: (loaded: number, total: number | null) => void,
+): Promise<MetricPoint[]> {
+  const res = await fetch(`/api/metrics?run_id=${encodeURIComponent(runId)}`);
+  if (!res.ok || !res.body) return json<MetricPoint[]>(res);
+  const header = Number(res.headers.get("content-length"));
+  const total = Number.isFinite(header) && header > 0 ? header : null;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    loaded += value.byteLength;
+    parts.push(decoder.decode(value, { stream: true }));
+    onProgress?.(loaded, total);
+  }
+  parts.push(decoder.decode());
+  return JSON.parse(parts.join("")) as MetricPoint[];
+}
 
 export function createMatch(body: Record<string, unknown>): Promise<MatchInfo> {
   return fetch("/api/matches", {
