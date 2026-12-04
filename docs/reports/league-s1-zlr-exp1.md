@@ -281,3 +281,21 @@ Nothing here is decided by this analysis.
 8. **Z4, Z2, H2, flags (to know).** Z4 passes, +8.8 pts [+6.6, +10.9]; `quiet_dispersion_m` 44.1 against 32.7 m; H2 met (`mean_carried` 0.232, `heavy_fraction` 0, starved 5.2% in the final pair); 82 flagged episodes, `adjacent_no_catch` in 10.3% [8.1, 12.4] of the learned episodes, and the yes / no on the `*-flag-*` replays is still open.
 9. No game-rule, perception, reward-term, gate-threshold or curriculum change is proposed by this analysis.
 
+
+## Follow-up: entropy and step size per 10 M of S1 (2026-12-04)
+
+Step 0 of the architect's plan, read from `metrics.db` (means per 10 M of stage steps; "before" is the last 10 M of the 75 m stage).
+
+| Zombie learner | Before | 0-10 M | 10-20 M | 20-30 M | 30-40 M | 40-50 M |
+|---|---|---|---|---|---|---|
+| `train/entropy`, `league-m6-stage1` (seed 0) | 1.55 | 1.77 | 1.77 | 1.80 | 1.74 | 1.76 |
+| `train/entropy`, `league-m6-stage1-seed1` | 1.53 | 1.73 | 1.69 | 1.66 | 1.62 | 1.66 |
+| `train/entropy`, `league-s1-zlr-exp1` | 1.55 | 1.88 | 2.02 | 2.05 | 2.09 | 2.15 (last 0.4 M) |
+| `train/approx_kl`, seed 0 | 0.0017 | 0.0023 | 0.0023 | 0.0024 | 0.0023 | 0.0023 |
+| `train/approx_kl`, seed 1 | 0.0018 | 0.0024 | 0.0023 | 0.0024 | 0.0023 | 0.0023 |
+| `train/approx_kl`, `league-s1-zlr-exp1` | 0.0017 | 0.0016 | 0.0017 | 0.0017 | 0.0017 | 0.0014 |
+
+- Both effects are present. The stage start alone raises the zombie entropy by about 0.2 in both seeds (the entropy coefficient restarts at 0.005) and it takes about 100 M to come back to 1.55-1.60; the lower learning rate raised it further, to 2.05-2.15, and it was still rising at 40 M.
+- By the rule stated in the analysis (control at or below 1.75 over 30-40 M with this run at or above 2.0), the low learning rate inflated the entropy by itself: 1.74 and 1.62 against 2.09.
+- The human learner's entropy rises from 0.71-0.74 to 0.80-0.87 in all three runs, the same in this run as in the controls.
+- This is what `league-s1-zent-exp1` tests (`configs/train/league_s1_zent_gpu.yaml`, zombie `ent_start` 0.0031 with the curriculum's learning rate); `league-s1-shares-exp1` (`configs/train/league_s1_shares_gpu.yaml`) tests the specialization reading. `league_groups` accepts the shares of the second one: 64 / 96 / 96 matches per zombie count in groups A / B / C.
