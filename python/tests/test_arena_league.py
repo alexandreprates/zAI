@@ -98,3 +98,53 @@ def test_showcase_follows_the_newest_league_snapshots():
     }
     assert latest(pool, "human")["id"] == "human-starter"
     assert latest(pool, "zombie")["id"] == "z0002"
+
+
+def test_arena_exports_episodes_with_a_door_closed_as_replays(tmp_path):
+    from arena.matches import Episodes, play_detailed
+    from zai_env.config import deep_merge, load_config
+    from zai_env.layout import STATS
+    from zai_env.vec import OUTCOMES
+    from zai_rl.bots import ScriptedHuman, ScriptedZombies
+
+    cfg = ArenaConfig(
+        run_id="lg",
+        league_dir=tmp_path / "league",
+        env_config=str(config_dir() / "s0_small.yaml"),
+        zombie_counts=[2],
+        episodes=3,
+        num_threads=1,
+        replay_dir=tmp_path / "replays",
+        door_replays=1,
+    )
+    cfg.league_dir.mkdir()
+    arena = Arena(cfg)
+    env_cfg = deep_merge(
+        load_config(config_dir() / "s0_small.yaml", env_overrides=False),
+        {
+            "zombie_count": 2,
+            "episode_cap_s": 20.0,
+        },
+    )
+    ep = play_detailed(
+        env_cfg,
+        lambda c, e, s: ScriptedHuman(c, e, seed=s),
+        lambda c, e, n, s: ScriptedZombies(c, e, n, seed=s),
+        3,
+        7,
+        1,
+        record_actions=True,
+    )
+    assert ep.actions.shape[1:] == (3, 4) and len(ep.seeds) == 3
+    stats = ep.stats.copy()
+    stats[1:, STATS.names.index("door_closes")] = 1  # as if the human closed a door in two
+    marked = Episodes(ep.outcome, ep.length_s, stats, ep.seeds, ep.decisions, ep.actions)
+    human = {"id": "h0001", "side": "human", "source": "league", "path": "x.pt"}
+    zombie = {"id": "zombie-scripted", "side": "zombie", "source": "scripted", "path": None}
+    arena._export_door_episodes(human, zombie, env_cfg, marked)
+    files = sorted((tmp_path / "replays").glob("*.json"))
+    assert [f.name for f in files] == ["lg-door-h0001-zombie-scr-z2-1.json"], "one per human"
+    replay = json.loads(files[0].read_text())
+    assert replay["match_id"] == "lg" and replay["zombies"] == "scripted"
+    assert replay["outcome"] == OUTCOMES[ep.outcome[1]], "the logged actions replay the episode"
+    assert len(replay["actions"]) == ep.decisions[1]

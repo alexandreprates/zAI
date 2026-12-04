@@ -28,11 +28,17 @@ class MatchStats:
 @dataclass(frozen=True)
 class Episodes:
     """Per-episode results of `play_detailed`: outcome codes `[n]`, lengths in seconds `[n]`
-    and the tactic counters `[n, STATS_DIM]` (`zai_env.layout.STATS`)."""
+    and the tactic counters `[n, STATS_DIM]` (`zai_env.layout.STATS`). With `record_actions`
+    also what a replay needs: the episode seeds `[n]`, the decisions of each episode `[n]` and
+    the actions `[T, n, 2 + N]` (movement, interact, zombie moves; rows past an episode's end
+    belong to the environment's next episode)."""
 
     outcome: np.ndarray
     length_s: np.ndarray
     stats: np.ndarray
+    seeds: list[int] | None = None
+    decisions: np.ndarray | None = None
+    actions: np.ndarray | None = None
 
     def summary(self) -> MatchStats:
         return MatchStats(
@@ -51,6 +57,7 @@ def play_detailed(
     episodes: int = 64,
     seed: int = 0,
     num_threads: int | None = None,
+    record_actions: bool = False,
 ) -> Episodes:
     """Plays one episode per environment (`episodes` environments in parallel).
 
@@ -65,12 +72,18 @@ def play_detailed(
     decision_s = config["dt_s"] * config["action_repeat"]
 
     obs = venv.reset()
+    seeds = list(venv.current_seeds())
     finished = np.zeros(episodes, dtype=bool)
     outcome = np.zeros(episodes, dtype=np.uint8)
     length = np.zeros(episodes, dtype=np.float64)
+    decisions = np.zeros(episodes, dtype=np.int64)
     stats = np.zeros((episodes, len(STATS.names)), dtype=np.float32)
+    actions: list[np.ndarray] = []
     while not finished.all():
-        step = venv.step(human.act(obs.human_obs, obs.human_mask), zombies.act(obs.zombie_obs))
+        ha, za = human.act(obs.human_obs, obs.human_mask), zombies.act(obs.zombie_obs)
+        if record_actions:
+            actions.append(np.concatenate([ha, za], axis=1).astype(np.uint8))
+        step = venv.step(ha, za)
         done = step.terminated | step.truncated
         for policy in (human, zombies):
             if hasattr(policy, "reset"):
@@ -78,10 +91,13 @@ def play_detailed(
         ended = done & ~finished
         outcome[ended] = step.outcome[ended]
         length[ended] = step.episode_length[ended] * decision_s
+        decisions[ended] = step.episode_length[ended]
         stats[ended] = step.final_stats[ended]
         finished |= ended
         obs = step.obs
-    return Episodes(outcome, length, stats)
+    if not record_actions:
+        return Episodes(outcome, length, stats)
+    return Episodes(outcome, length, stats, seeds, decisions, np.stack(actions))
 
 
 def play(

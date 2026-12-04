@@ -25,6 +25,7 @@ import numpy as np
 import torch
 
 from zai_env.config import deep_merge, load_config
+from zai_env.layout import STATS
 from zai_env.vec import OUTCOME_STARVED, OUTCOME_TRUNCATED
 
 from .elo import Matchup, bootstrap, fit
@@ -54,6 +55,10 @@ class ArenaConfig:
     device: str = "cpu"
     seed: int = 4242
     data_dir: Path | None = field(default=None)
+    # Episodes in which a learned human closed a door are exported as replays `ID-door-*`
+    # (the viewer lists them under the run): up to `door_replays` per human snapshot.
+    replay_dir: Path | None = field(default=None)
+    door_replays: int = 4
 
 
 def human_score(outcome: np.ndarray) -> np.ndarray:
@@ -72,6 +77,7 @@ class Arena:
         self.stage = DEFAULT_STAGE
         self.actors: dict[str, Any] = {}
         self.posted_for: tuple[str, str] | None = None
+        self.door_exports: dict[str, int] = {}
         path = cfg.league_dir / "crossplay.jsonl"
         if path.is_file():
             self.rows = [json.loads(line) for line in path.read_text().splitlines()]
@@ -148,6 +154,11 @@ class Arena:
     ) -> tuple[dict[str, Any], Episodes]:
         """One matchup over every zombie count, on the arena's fixed seeds."""
         parts = []
+        record = (
+            self.cfg.replay_dir is not None
+            and human.get("path") is not None
+            and self.door_exports.get(human["id"], 0) < self.cfg.door_replays
+        )
         for n in self.cfg.zombie_counts:
             cfg = deep_merge(self.env_cfg, {"zombie_count": n})
             parts.append(
@@ -158,8 +169,11 @@ class Arena:
                     self.cfg.episodes,
                     self.cfg.seed + n,
                     self.cfg.num_threads,
+                    record_actions=record,
                 )
             )
+            if record:
+                self._export_door_episodes(human, zombie, cfg, parts[-1])
         ep = Episodes(
             outcome=np.concatenate([p.outcome for p in parts]),
             length_s=np.concatenate([p.length_s for p in parts]),
@@ -183,6 +197,40 @@ class Arena:
             "played": time.time(),
         }
         return row, ep
+
+    def _export_door_episodes(
+        self, human: dict[str, Any], zombie: dict[str, Any], cfg: dict[str, Any], ep: Episodes
+    ) -> None:
+        """Writes the episodes of a matchup in which the human closed a door as replays."""
+        from .export_replays import replay_from_actions, replay_id_prefix, write_replay
+
+        def kind(entry: dict[str, Any]) -> str:
+            if entry["source"] == "random":
+                return "random"
+            return "scripted" if entry.get("path") is None else "policy"
+
+        hid, zid = (replay_id_prefix(e["id"])[:10] for e in (human, zombie))
+        for env in np.flatnonzero(STATS.get(ep.stats, "door_closes") > 0):
+            if self.door_exports.get(human["id"], 0) >= self.cfg.door_replays:
+                return
+            rid = (
+                f"{replay_id_prefix(self.cfg.run_id)[:26]}-door-{hid}-{zid}"
+                f"-z{cfg['zombie_count']}-{env}"
+            )
+            replay = {
+                "id": rid,
+                "match_id": self.cfg.run_id,
+                "episode": 0,
+                "created_at": int(time.time()),
+                "human": kind(human),
+                "zombies": kind(zombie),
+                **replay_from_actions(
+                    cfg, ep.seeds[env], ep.actions[: int(ep.decisions[env]), env]
+                ),
+            }
+            write_replay(self.cfg.replay_dir, replay)
+            self.door_exports[human["id"]] = self.door_exports.get(human["id"], 0) + 1
+            log.info("door replay %s (%s)", rid, replay["outcome"])
 
     def round(self, pool: dict[str, Any]) -> int:
         """Plays every missing matchup of the Elo set; returns how many were played."""
@@ -388,6 +436,12 @@ def main() -> None:
     parser.add_argument("--num-threads", type=int, default=3)
     parser.add_argument("--poll-s", type=float, default=60.0)
     parser.add_argument("--once", action="store_true", help="play one round and exit")
+    parser.add_argument(
+        "--door-replays",
+        type=int,
+        default=4,
+        help="episodes with a door closed exported as replays, per human snapshot",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     torch.set_num_threads(2)
@@ -403,6 +457,8 @@ def main() -> None:
         num_threads=args.num_threads,
         device=args.device,
         data_dir=Path(data) / "leagues" / args.run_id if data else None,
+        replay_dir=Path(data) / "replays" if data else None,
+        door_replays=args.door_replays,
     )
     metrics = MetricsLogger(
         args.run_id,

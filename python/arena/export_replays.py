@@ -54,6 +54,24 @@ def record_episode(config: dict[str, Any], seed: int, human: Any, zombies: Any) 
     }
 
 
+def replay_from_actions(config: dict[str, Any], seed: int, actions: Any) -> dict[str, Any]:
+    """Replay fields of an episode given its logged actions (rows `[movement, interact,
+    zombie moves...]`), re-simulated for the outcome and the final state hash."""
+    env = zai_sim.Env(json.dumps(config), seed)
+    rows = []
+    for row in actions:
+        movement, interact, zs = int(row[0]), int(row[1]), [int(a) for a in row[2:]]
+        rows.append([movement, interact, *zs])
+        env.step(movement, interact, zs)
+    return {
+        "config": json.loads(env.config_json),
+        "seed": seed,
+        "actions": rows,
+        "outcome": OUTCOMES[env.outcome],
+        "final_hash": f"{env.state_hash():016x}",
+    }
+
+
 def replay_id_prefix(name: str) -> str:
     """Server replay ids allow only `[A-Za-z0-9_-]` and at most 64 characters."""
     return re.sub(r"[^A-Za-z0-9_-]", "-", name)[:56]

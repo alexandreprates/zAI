@@ -24,11 +24,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import zai_sim
 
 from zai_env.config import deep_merge, load_config
 from zai_env.layout import FAR_M, STATE
-from zai_env.vec import OUTCOME_CAUGHT, OUTCOMES, ZaiVecEnv
+from zai_env.vec import OUTCOME_CAUGHT, ZaiVecEnv
 
 log = logging.getLogger("arena.trajectory")
 
@@ -415,20 +414,9 @@ def door_episodes(metrics: dict[str, np.ndarray]) -> list[tuple[int, int]]:
 
 def replay_of(tr: Trajectories, env: int, config: dict[str, Any]) -> dict[str, Any]:
     """Replay fields of one recorded episode (re-simulated for its final state hash)."""
-    seed, n = tr.seeds[env], int(tr.length[env])
-    sim = zai_sim.Env(json.dumps(config), seed)
-    actions = []
-    for row in tr.actions[:n, env]:
-        movement, interact, zs = int(row[0]), int(row[1]), [int(a) for a in row[2:]]
-        actions.append([movement, interact, *zs])
-        sim.step(movement, interact, zs)
-    return {
-        "config": json.loads(sim.config_json),
-        "seed": seed,
-        "actions": actions,
-        "outcome": OUTCOMES[sim.outcome],
-        "final_hash": f"{sim.state_hash():016x}",
-    }
+    from arena.export_replays import replay_from_actions
+
+    return replay_from_actions(config, tr.seeds[env], tr.actions[: int(tr.length[env]), env])
 
 
 def league_entries(pool: dict[str, Any], side: str) -> dict[str, Any]:
